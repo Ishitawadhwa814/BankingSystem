@@ -6,34 +6,182 @@ function Customers() {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
 
+    const [showForm, setShowForm] = useState(false)
+    const [name, setName] = useState('')
+    const [contact, setContact] = useState('')
+    const [message, setMessage] = useState('')
+    const [messageType, setMessageType] = useState('')
+    const [saving, setSaving] = useState(false)
+
+    const fetchCustomers = async () => {
+        try {
+            const response = await fetch(
+                'http://localhost:8080/api/customers'
+            )
+
+            if (!response.ok) {
+                throw new Error('Unable to fetch customers.')
+            }
+
+            const data = await response.json()
+            setCustomers(data)
+            setError('')
+        } catch (err) {
+            console.error('Fetch customers error:', err)
+            setError(
+                err.message || 'Something went wrong while fetching customers.'
+            )
+        } finally {
+            setLoading(false)
+        }
+    }
+
     useEffect(() => {
-        fetch('http://localhost:8080/api/customers')
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Unable to fetch customers')
-                }
-                return response.json()
-            })
-            .then((data) => {
-                setCustomers(data)
-            })
-            .catch((err) => {
-                setError(err.message)
-            })
-            .finally(() => {
-                setLoading(false)
-            })
+        fetchCustomers()
     }, [])
 
-    if (loading) return <p>Loading customers...</p>
-    if (error) return <p>{error}</p>
+    const handleAddCustomer = async (e) => {
+        e.preventDefault()
+
+        setMessage('')
+        setMessageType('')
+
+
+        if (!name.trim()) {
+            setMessage('Customer name cannot be empty.')
+            setMessageType('error')
+            return
+        }
+
+        if (!/^\d{10}$/.test(contact)) {
+            setMessage('Contact number must be exactly 10 digits.')
+            setMessageType('error')
+            return
+        }
+
+        setSaving(true)
+
+        try {
+            const response = await fetch(
+                'http://localhost:8080/api/customers',
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        name: name.trim(),
+                        contact: contact
+                    })
+                }
+            )
+
+            if (!response.ok) {
+                const errorText = await response.text()
+
+                throw new Error(
+                    errorText || `Unable to add customer. Error: ${response.status}`
+                )
+            }
+            
+            setName('')
+            setContact('')
+            setShowForm(false)
+
+            setMessage('Customer added successfully.')
+            setMessageType('success')
+
+            await fetchCustomers()
+
+        } catch (err) {
+            console.error('Add customer error:', err)
+
+            setMessage(
+                err.message === 'Failed to fetch'
+                    ? 'Unable to connect to the server. Please try again.'
+                    : err.message || 'Something went wrong while adding customer.'
+            )
+
+            setMessageType('error')
+
+        } finally {
+            setSaving(false)
+        }
+    }
+
+    if (loading) {
+        return <p>Loading customers...</p>
+    }
 
     return (
         <div className="customers-page">
+
             <div className="page-heading">
                 <h1>Customers</h1>
                 <p>View and manage registered bank customers.</p>
             </div>
+
+            <button
+                className="add-customer-toggle"
+                onClick={() => {
+                    setShowForm(!showForm)
+                    setMessage('')
+                    setMessageType('')
+                }}
+            >
+                {showForm ? 'Cancel' : '+ Add Customer'}
+            </button>
+
+            {showForm && (
+                <form
+                    onSubmit={handleAddCustomer}
+                    className="add-customer-form"
+                >
+                    <h3>Add New Customer</h3>
+
+                    <div className="customer-form-fields">
+
+                        <input
+                            type="text"
+                            placeholder="Customer Name"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            required
+                        />
+
+                        <input
+                            type="text"
+                            placeholder="10-digit Contact Number"
+                            value={contact}
+                            onChange={(e) =>
+                                setContact(
+                                    e.target.value
+                                        .replace(/\D/g, '')
+                                        .slice(0, 10)
+                                )
+                            }
+                            maxLength="10"
+                            inputMode="numeric"
+                            required
+                        />
+
+                        <button type="submit" disabled={saving}>
+                            {saving ? 'Saving...' : 'Save Customer'}
+                        </button>
+
+                    </div>
+                </form>
+            )}
+
+            {message && (
+                <p className={messageType === 'success' ? 'success-message' : 'error-message'}>
+                    {message}
+                </p>
+            )}
+
+            {error && (
+                <p className="error-message">{error}</p>
+            )}
 
             <div className="customer-table-container">
                 <table>
@@ -56,12 +204,15 @@ function Customers() {
                         ))
                     ) : (
                         <tr>
-                            <td colSpan="3">No customers found.</td>
+                            <td colSpan="3">
+                                No customers found.
+                            </td>
                         </tr>
                     )}
                     </tbody>
                 </table>
             </div>
+
         </div>
     )
 }
