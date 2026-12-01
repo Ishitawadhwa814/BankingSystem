@@ -13,6 +13,8 @@ function Customers() {
     const [messageType, setMessageType] = useState('')
     const [saving, setSaving] = useState(false)
 
+    const [searchTerm, setSearchTerm] = useState('')
+
     const fetchCustomers = async () => {
         try {
             const response = await fetch(
@@ -45,7 +47,6 @@ function Customers() {
 
         setMessage('')
         setMessageType('')
-
 
         if (!name.trim()) {
             setMessage('Customer name cannot be empty.')
@@ -83,7 +84,7 @@ function Customers() {
                     errorText || `Unable to add customer. Error: ${response.status}`
                 )
             }
-            
+
             setName('')
             setContact('')
             setShowForm(false)
@@ -108,6 +109,16 @@ function Customers() {
             setSaving(false)
         }
     }
+
+    const filteredCustomers = customers.filter((customer) => {
+        const search = searchTerm.toLowerCase().trim()
+
+        return (
+            String(customer.id).toLowerCase().includes(search) ||
+            (customer.name || '').toLowerCase().includes(search) ||
+            (customer.contact || '').toLowerCase().includes(search)
+        )
+    })
 
     if (loading) {
         return <p>Loading customers...</p>
@@ -183,6 +194,21 @@ function Customers() {
                 <p className="error-message">{error}</p>
             )}
 
+            <div className="customer-search">
+                <input
+                    type="text"
+                    placeholder="Search by customer ID, name or contact..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                />
+
+                {searchTerm && (
+                    <button onClick={() => setSearchTerm('')}>
+                        Clear
+                    </button>
+                )}
+            </div>
+
             <div className="customer-table-container">
                 <table>
                     <thead>
@@ -194,8 +220,8 @@ function Customers() {
                     </thead>
 
                     <tbody>
-                    {customers.length > 0 ? (
-                        customers.map((customer) => (
+                    {filteredCustomers.length > 0 ? (
+                        filteredCustomers.map((customer) => (
                             <tr key={customer.id}>
                                 <td>{customer.id}</td>
                                 <td>{customer.name}</td>
@@ -205,7 +231,7 @@ function Customers() {
                     ) : (
                         <tr>
                             <td colSpan="3">
-                                No customers found.
+                                No matching customers found.
                             </td>
                         </tr>
                     )}

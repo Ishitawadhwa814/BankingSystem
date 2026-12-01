@@ -16,6 +16,8 @@ function Accounts() {
     const [messageType, setMessageType] = useState('')
     const [saving, setSaving] = useState(false)
 
+    const [searchTerm, setSearchTerm] = useState('')
+
     const fetchAccounts = async () => {
         const response = await fetch('http://localhost:8080/api/accounts')
 
@@ -62,6 +64,16 @@ function Accounts() {
         return (
             customer.name?.toLowerCase().includes(search) ||
             String(customer.id).includes(search)
+        )
+    })
+
+    const filteredAccounts = accounts.filter((account) => {
+        const search = searchTerm.trim().toLowerCase()
+
+        return (
+            String(account.id).toLowerCase().includes(search) ||
+            (account.accountNumber || '').toLowerCase().includes(search) ||
+            (account.customer?.name || '').toLowerCase().includes(search)
         )
     })
 
@@ -126,6 +138,7 @@ function Accounts() {
 
     return (
         <div className="customers-page">
+
             <div className="page-heading">
                 <h1>Accounts</h1>
                 <p>View and manage bank accounts.</p>
@@ -208,6 +221,21 @@ function Accounts() {
                 <p className="error-message">{error}</p>
             )}
 
+            <div className="customer-search">
+                <input
+                    type="text"
+                    placeholder="Search by account ID, account number or customer name..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                />
+
+                {searchTerm && (
+                    <button onClick={() => setSearchTerm('')}>
+                        Clear
+                    </button>
+                )}
+            </div>
+
             <div className="customer-table-container">
                 <table>
                     <thead>
@@ -221,34 +249,37 @@ function Accounts() {
                     </thead>
 
                     <tbody>
-                    {accounts.map((account) => (
-                        <tr key={account.id}>
-                            <td>{account.id}</td>
-                            <td>{account.accountNumber}</td>
-                            <td>{account.customer?.name ?? 'N/A'}</td>
-                            <td>
-                                ₹{Number(account.balance).toLocaleString('en-IN')}
-                            </td>
-                            <td>
-                                    <span className={`status ${
-                                        account.status?.toUpperCase() === 'ACTIVE'
-                                            ? 'success'
-                                            : 'pending'
-                                    }`}>
-                                        {account.status}
-                                    </span>
-                            </td>
-                        </tr>
-                    ))}
-
-                    {accounts.length === 0 && (
+                    {filteredAccounts.length > 0 ? (
+                        filteredAccounts.map((account) => (
+                            <tr key={account.id}>
+                                <td>{account.id}</td>
+                                <td>{account.accountNumber}</td>
+                                <td>{account.customer?.name ?? 'N/A'}</td>
+                                <td>
+                                    ₹{Number(account.balance).toLocaleString('en-IN')}
+                                </td>
+                                <td>
+                                        <span className={`status ${
+                                            account.status?.toUpperCase() === 'ACTIVE'
+                                                ? 'success'
+                                                : 'pending'
+                                        }`}>
+                                            {account.status}
+                                        </span>
+                                </td>
+                            </tr>
+                        ))
+                    ) : (
                         <tr>
-                            <td colSpan="5">No accounts found.</td>
+                            <td colSpan="5">
+                                No matching accounts found.
+                            </td>
                         </tr>
                     )}
                     </tbody>
                 </table>
             </div>
+
         </div>
     )
 }

@@ -6,6 +6,9 @@ function FailedTransactions() {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
 
+    const [searchTerm, setSearchTerm] = useState('')
+    const [reasonFilter, setReasonFilter] = useState('ALL')
+
     useEffect(() => {
         fetch('http://localhost:8080/api/failed-transactions')
             .then((response) => {
@@ -25,6 +28,36 @@ function FailedTransactions() {
             })
     }, [])
 
+    const filteredTransactions = transactions.filter((transaction) => {
+        const search = searchTerm.trim().toLowerCase()
+
+        const isNumericSearch = /^\d+$/.test(search)
+
+        const matchesSearch = search === ''
+            ? true
+            : isNumericSearch
+                ? String(transaction.id) === search
+                : (
+                    (transaction.requestTransactionId || '').toLowerCase().includes(search) ||
+                    (transaction.error || '').toLowerCase().includes(search) ||
+                    (transaction.reason || '').toLowerCase().includes(search)
+                )
+
+        const matchesReason =
+            reasonFilter === 'ALL' ||
+            transaction.reason === reasonFilter
+
+        return matchesSearch && matchesReason
+    })
+
+    const reasons = [
+        ...new Set(
+            transactions
+                .map((transaction) => transaction.reason)
+                .filter(Boolean)
+        )
+    ]
+
     if (loading) return <p>Loading failed transactions...</p>
     if (error) return <p>{error}</p>
 
@@ -33,6 +66,39 @@ function FailedTransactions() {
             <div className="page-heading">
                 <h1>Failed Transactions</h1>
                 <p>View unsuccessful banking transactions.</p>
+            </div>
+
+            <div className="transaction-filters">
+                <input
+                    type="text"
+                    placeholder="Search by ID, transaction ID, error or reason..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                />
+
+                <select
+                    value={reasonFilter}
+                    onChange={(e) => setReasonFilter(e.target.value)}
+                >
+                    <option value="ALL">All Failure Reasons</option>
+
+                    {reasons.map((reason) => (
+                        <option key={reason} value={reason}>
+                            {reason}
+                        </option>
+                    ))}
+                </select>
+
+                {(searchTerm || reasonFilter !== 'ALL') && (
+                    <button
+                        onClick={() => {
+                            setSearchTerm('')
+                            setReasonFilter('ALL')
+                        }}
+                    >
+                        Clear
+                    </button>
+                )}
             </div>
 
             <div className="customer-table-container">
@@ -48,28 +114,34 @@ function FailedTransactions() {
                     </thead>
 
                     <tbody>
-                    {transactions.map((transaction) => (
-                        <tr key={transaction.id}>
-                            <td>{transaction.id}</td>
-                            <td>{transaction.requestTransactionId || 'N/A'}</td>
-                            <td>{transaction.error}</td>
-                            <td>{transaction.reason}</td>
-                            <td>
-                                {transaction.time
-                                    ? new Date(transaction.time).toLocaleString('en-IN')
-                                    : 'N/A'}
-                            </td>
-                        </tr>
-                    ))}
-
-                    {transactions.length === 0 && (
+                    {filteredTransactions.length > 0 ? (
+                        filteredTransactions.map((transaction) => (
+                            <tr key={transaction.id}>
+                                <td>{transaction.id}</td>
+                                <td>{transaction.requestTransactionId || 'N/A'}</td>
+                                <td>{transaction.error}</td>
+                                <td>{transaction.reason}</td>
+                                <td>
+                                    {transaction.time
+                                        ? new Date(transaction.time).toLocaleString('en-IN')
+                                        : 'N/A'}
+                                </td>
+                            </tr>
+                        ))
+                    ) : (
                         <tr>
-                            <td colSpan="5">No failed transactions found.</td>
+                            <td colSpan="5">
+                                No matching failed transactions found.
+                            </td>
                         </tr>
                     )}
                     </tbody>
                 </table>
             </div>
+
+            <p className="transaction-count">
+                Showing {filteredTransactions.length} of {transactions.length} failed transactions
+            </p>
         </div>
     )
 }
