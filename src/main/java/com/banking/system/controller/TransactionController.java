@@ -1,5 +1,6 @@
 package com.banking.system.controller;
 
+import com.banking.system.dto.DepositDTO;
 import com.banking.system.dto.TransactionDTO;
 import com.banking.system.entity.Account;
 import com.banking.system.dto.TransferDTO;
@@ -11,6 +12,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/transactions")
+@CrossOrigin(origins = "http://localhost:5173")
 public class TransactionController {
 
     private final AccountService accountService;
@@ -23,17 +25,17 @@ public class TransactionController {
     @PostMapping("/{accountId}/deposit")
     public Account deposit(
             @PathVariable Long accountId,
-            @RequestBody BigDecimal amount){
+            @RequestBody DepositDTO request){
 
-        return accountService.deposit(accountId,amount);
+        return accountService.deposit(accountId,request.getTransactionId(),request.getAmount());
     }
 
     @PostMapping("/{accountId}/withdrawal")
     public Account withdrawal(
             @PathVariable Long accountId,
-            @RequestBody BigDecimal amount){
+            @RequestBody DepositDTO request){
 
-        return accountService.withdrawal(accountId,amount);
+        return accountService.withdrawal(accountId,request.getTransactionId(),request.getAmount());
     }
 
     @PostMapping("/transfer")
@@ -51,6 +53,11 @@ public class TransactionController {
     @GetMapping("/account/{accountId}")
     public List<TransactionDTO> getTransactionHistory(@PathVariable Long accountId){
         return accountService.getTransactionHistory(accountId);
+    }
+
+    @GetMapping
+    public List<TransactionDTO> getAllTransactions(){
+        return accountService.getAllTransactionHistory();
     }
 }
 

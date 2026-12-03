@@ -6,16 +6,16 @@ import com.banking.system.repository.AccountRepository;
 import com.banking.system.repository.CustomerRepository;
 import com.banking.system.repository.TransactionAuditRepository;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.http.HttpStatus;
+import com.banking.system.exception.ResourceNotFoundException;
+import com.banking.system.exception.DuplicateTransactionException;
+import com.banking.system.exception.InsufficientBalanceException;
+import com.banking.system.exception.InvalidRequestException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.web.server.ResponseStatusException;
 import com.banking.system.repository.TransactionRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -31,69 +31,76 @@ public class AccountService {
     private final TransactionAuditRepository transactionAuditRepository;
 
 
-    public AccountService(AccountRepository accountRepository, TransactionRepository transactionRepository, FailedTransactionService failedTransactionService,CustomerRepository customerRepository, TransactionAuditRepository transactionAuditRepository){
+    public AccountService(AccountRepository accountRepository, TransactionRepository transactionRepository, FailedTransactionService failedTransactionService, CustomerRepository customerRepository, TransactionAuditRepository transactionAuditRepository) {
 
-        this.accountRepository=accountRepository;
-        this.transactionRepository=transactionRepository;
-        this.failedTransactionService=failedTransactionService;
-        this.customerRepository=customerRepository;
+        this.accountRepository = accountRepository;
+        this.transactionRepository = transactionRepository;
+        this.failedTransactionService = failedTransactionService;
+        this.customerRepository = customerRepository;
         this.transactionAuditRepository = transactionAuditRepository;
 
     }
 
-    public Account createAccount(String accountNumber, BigDecimal balance, String status,Long customerId){
+    @Transactional
+    public Account createAccount(Long customerId) {
 
-        Customer customer  = customerRepository.findById(customerId).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Customer not found"));
+        Customer customer = customerRepository.findById(customerId).orElseThrow(() -> new ResourceNotFoundException("Customer not found"));
 
-        Account account = new Account(accountNumber, balance, status);
+        Long nextnumber = accountRepository.getNextAccountNumberSequence();
+
+        String accountNumber = "ACC" + nextnumber;
+
+        Account account = new Account(accountNumber, BigDecimal.ZERO, "ACTIVE");
         account.setCustomer(customer);
         return accountRepository.save(account);
     }
 
     @Transactional
-    public Account deposit(Long accountId, BigDecimal amount){
+    public Account deposit(Long accountId, String transactionId, BigDecimal amount) {
 
         long start = System.nanoTime();
 
-        String transactionId = "TI-" + UUID.randomUUID();
+        logger.info("Deposit request received | Transaction ID: {} | Account ID: {} | Amount: {} | Thread: {}", transactionId, accountId, amount, Thread.currentThread().getName());
 
-        logger.info("Deposit request received | Transaction ID: {} | Account ID: {} | Amount: {} | Thread: {}",transactionId,accountId,amount,Thread.currentThread().getName());
+        if (transactionRepository.existsByTransactionId(transactionId)) {
+            throw new DuplicateTransactionException("Duplicate transaction ID");
+        }
 
         Account account = accountRepository.findByIdForUpdate(accountId).orElse(null);
 
-        if(account==null){
+        if (account == null) {
             LocalDateTime now = LocalDateTime.now();
 
-            Transaction transaction=new Transaction(transactionId,null,null,"Deposit",amount==null?BigDecimal.ZERO:amount,"FAILED",now);
+            Transaction transaction = new Transaction(transactionId, null, null, "Deposit", amount == null ? BigDecimal.ZERO : amount, "FAILED", now);
             transaction.setRequestedAccountId(accountId);
             transaction.setFailureReason("Account not found");
 
-            FailedTransaction failedTransaction=new FailedTransaction(transaction,"ACCOUNT_NOT_FOUND","Account does not exist",now);
+            FailedTransaction failedTransaction = new FailedTransaction(transaction, "ACCOUNT_NOT_FOUND", "Account does not exist", now);
 
             failedTransactionService.saveFailed(failedTransaction);
 
-            logger.warn("Deposit rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}",transactionId,accountId,"ACCOUNT_NOT_FOUND",Thread.currentThread().getName());
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Account not found");
+            logger.warn("Deposit rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}", transactionId, accountId, "ACCOUNT_NOT_FOUND", Thread.currentThread().getName());
+            throw new ResourceNotFoundException("Account not found");
         }
 
-        if(!"ACTIVE".equalsIgnoreCase(account.getStatus())){
+        if (!"ACTIVE".equalsIgnoreCase(account.getStatus())) {
             LocalDateTime now = LocalDateTime.now();
 
-            Transaction transaction=new Transaction(transactionId,account,null,"Deposit",amount==null?BigDecimal.ZERO:amount,"FAILED",now);
+            Transaction transaction = new Transaction(transactionId, account, null, "Deposit", amount == null ? BigDecimal.ZERO : amount, "FAILED", now);
             transaction.setFailureReason("Account is inactive");
 
-            FailedTransaction failedTransaction = new FailedTransaction(transaction,"ACCOUNT_INACTIVE","Cannot deposit into an inactive account", now);
+            FailedTransaction failedTransaction = new FailedTransaction(transaction, "ACCOUNT_INACTIVE", "Cannot deposit into an inactive account", now);
 
             failedTransactionService.saveFailed(failedTransaction);
 
-            logger.warn("Deposit rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}",transactionId,accountId,"ACCOUNT_INACTIVE",Thread.currentThread().getName());
+            logger.warn("Deposit rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}", transactionId, accountId, "ACCOUNT_INACTIVE", Thread.currentThread().getName());
 
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Account is inactive");
+            throw new InvalidRequestException("Account is inactive");
         }
-        if(amount == null || amount.compareTo(BigDecimal.ZERO)<=0){
-            LocalDateTime now=LocalDateTime.now();
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            LocalDateTime now = LocalDateTime.now();
 
-            Transaction transaction = new Transaction(transactionId,account,null,"Deposit",amount==null?BigDecimal.ZERO:amount,"FAILED",now);
+            Transaction transaction = new Transaction(transactionId, account, null, "Deposit", amount == null ? BigDecimal.ZERO : amount, "FAILED", now);
             transaction.setFailureReason("Invalid deposit amount");
 
             FailedTransaction failedTransaction = new FailedTransaction(
@@ -103,9 +110,9 @@ public class AccountService {
             );
             failedTransactionService.saveFailed(failedTransaction);
 
-            logger.warn("Deposit rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}",transactionId,accountId,"INVALID_AMOUNT",Thread.currentThread().getName());
+            logger.warn("Deposit rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}", transactionId, accountId, "INVALID_AMOUNT", Thread.currentThread().getName());
 
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Deposit amount must be greater than zero");
+            throw new InvalidRequestException("Deposit amount must be greater than zero");
         }
 
 
@@ -115,34 +122,35 @@ public class AccountService {
 
         Account saved = accountRepository.save(account);
 
-        Transaction transaction = new Transaction(transactionId,saved,null,"Deposit",amount,"SUCCESS",LocalDateTime.now());
+        Transaction transaction = new Transaction(transactionId, saved, null, "Deposit", amount, "SUCCESS", LocalDateTime.now());
 
         Transaction savedTransaction = transactionRepository.save(transaction);
-        long duration = (System.nanoTime()-start)/1_000_000;
+        long duration = (System.nanoTime() - start) / 1_000_000;
 
-        TransactionAudit audit = new TransactionAudit(savedTransaction,LocalDateTime.now(),Thread.currentThread().getName(),duration);
+        TransactionAudit audit = new TransactionAudit(savedTransaction, LocalDateTime.now(), Thread.currentThread().getName(), duration);
         transactionAuditRepository.save(audit);
 
-        logger.info("Deposit completed | Transaction ID: {} | Account ID:{} | Amount: {} | Result: SUCCESS | Duration: {} ms | Thread: {}",transactionId,accountId,amount,duration,Thread.currentThread().getName());
+        logger.info("Deposit completed | Transaction ID: {} | Account ID:{} | Amount: {} | Result: SUCCESS | Duration: {} ms | Thread: {}", transactionId, accountId, amount, duration, Thread.currentThread().getName());
         return saved;
     }
 
 
     @Transactional
-    public Account withdrawal(Long accountId, BigDecimal amount) {
+    public Account withdrawal(Long accountId, String transactionId, BigDecimal amount) {
 
         long start = System.nanoTime();
 
-        String transactionId = "TI-" + UUID.randomUUID();
+        logger.info("Withdrawal request received | Transaction ID: {} | Account ID:{} | Amount: {} | Thread: {}", transactionId, accountId, amount, Thread.currentThread().getName());
 
-        logger.info("Withdrawal request received | Transaction ID: {} | Account ID:{} | Amount: {} | Thread: {}",transactionId,accountId,amount,Thread.currentThread().getName());
-
+        if (transactionRepository.existsByTransactionId(transactionId)) {
+            throw new DuplicateTransactionException("Duplicate transaction ID");
+        }
         Account account = accountRepository.findByIdForUpdate(accountId).orElse(null);
 
         if (account == null) {
             LocalDateTime now = LocalDateTime.now();
 
-            Transaction transaction = new Transaction(transactionId, null, null, "Withdrawal", amount==null?BigDecimal.ZERO:amount, "FAILED", now
+            Transaction transaction = new Transaction(transactionId, null, null, "Withdrawal", amount == null ? BigDecimal.ZERO : amount, "FAILED", now
             );
 
             transaction.setRequestedAccountId(accountId);
@@ -153,15 +161,15 @@ public class AccountService {
 
             failedTransactionService.saveFailed(failedTransaction);
 
-            logger.warn("Withdrawal rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}",transactionId,accountId,"ACCOUNT_NOT_FOUND",Thread.currentThread().getName());
+            logger.warn("Withdrawal rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}", transactionId, accountId, "ACCOUNT_NOT_FOUND", Thread.currentThread().getName());
 
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found");
+            throw new ResourceNotFoundException("Account not found");
         }
 
         if (!"ACTIVE".equalsIgnoreCase(account.getStatus())) {
             LocalDateTime now = LocalDateTime.now();
 
-            Transaction transaction = new Transaction(transactionId, account, null, "Withdrawal", amount==null?BigDecimal.ZERO:amount, "FAILED", now
+            Transaction transaction = new Transaction(transactionId, account, null, "Withdrawal", amount == null ? BigDecimal.ZERO : amount, "FAILED", now
             );
 
             transaction.setFailureReason("Account is inactive");
@@ -171,8 +179,8 @@ public class AccountService {
 
             failedTransactionService.saveFailed(failedTransaction);
 
-            logger.warn("Withdrawal rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}",transactionId,accountId,"ACCOUNT_INACTIVE",Thread.currentThread().getName());
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Account is inactive");
+            logger.warn("Withdrawal rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}", transactionId, accountId, "ACCOUNT_INACTIVE", Thread.currentThread().getName());
+            throw new InvalidRequestException("Account is inactive");
         }
 
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
@@ -187,11 +195,10 @@ public class AccountService {
 
             failedTransactionService.saveFailed(failedTransaction);
 
-            logger.warn("Withdrawal rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}",transactionId,accountId,"INVALID_AMOUNT",Thread.currentThread().getName());
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Withdrawal amount must be greater than zero"
-            );
+            logger.warn("Withdrawal rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}", transactionId, accountId, "INVALID_AMOUNT", Thread.currentThread().getName());
+
+            throw new InvalidRequestException("Withdrawal amount must be greater than zero");
+
         }
 
         if (account.getBalance().compareTo(amount) < 0) {
@@ -204,9 +211,9 @@ public class AccountService {
             FailedTransaction failedTransaction = new FailedTransaction(transaction, "INSUFFICIENT_BALANCE", "Insufficient balance in account", now
             );
             failedTransactionService.saveFailed(failedTransaction);
-            logger.warn("Withdrawal rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}",transactionId,accountId,"INSUFFICIENT_BALANCE",Thread.currentThread().getName());
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Insufficient balance"
-            );
+            logger.warn("Withdrawal rejected | Transaction ID: {} | Account ID: {} | Reason: {} | Thread: {}", transactionId, accountId, "INSUFFICIENT_BALANCE", Thread.currentThread().getName());
+
+            throw new InsufficientBalanceException("Insufficient balance");
         }
 
         BigDecimal updateBalance = account.getBalance().subtract(amount);
@@ -217,21 +224,21 @@ public class AccountService {
         Transaction transaction = new Transaction(transactionId, saved, null, "Withdrawal", amount, "SUCCESS", LocalDateTime.now()
         );
         Transaction savedTransaction = transactionRepository.save(transaction);
-        long duration = (System.nanoTime()-start)/1_000_000;
+        long duration = (System.nanoTime() - start) / 1_000_000;
 
-        TransactionAudit audit = new TransactionAudit(savedTransaction,LocalDateTime.now(),Thread.currentThread().getName(),duration);
+        TransactionAudit audit = new TransactionAudit(savedTransaction, LocalDateTime.now(), Thread.currentThread().getName(), duration);
         transactionAuditRepository.save(audit);
 
-        logger.info("Withdrawal completed | Transaction ID: {} | Account ID: {} | Amount: {} | Result: SUCCESS | Thread: {}",transactionId,accountId,amount,Thread.currentThread().getName());
+        logger.info("Withdrawal completed | Transaction ID: {} | Account ID: {} | Amount: {} | Result: SUCCESS | Thread: {}", transactionId, accountId, amount, Thread.currentThread().getName());
         return saved;
     }
 
-    public List<TransactionDTO> getTransactionHistory(Long accountId){
+    public List<TransactionDTO> getTransactionHistory(Long accountId) {
 
-        List<Transaction> transactions = transactionRepository.findByAccount_IdOrReceiverAccount_Id(accountId,accountId);
+        List<Transaction> transactions = transactionRepository.findByAccount_IdOrReceiverAccount_Id(accountId, accountId);
         List<TransactionDTO> history = new ArrayList<>();
 
-        for(Transaction transaction:transactions) {
+        for (Transaction transaction : transactions) {
 
             String accountNumber;
             String debitOrCredit;
@@ -239,69 +246,70 @@ public class AccountService {
             if (transaction.getAccount() != null && transaction.getAccount().getId().equals(accountId)) {
 
                 accountNumber = transaction.getAccount().getAccountNumber();
-            }else if(transaction.getReceiverAccount()!=null){
+            } else if (transaction.getReceiverAccount() != null) {
                 accountNumber = transaction.getReceiverAccount().getAccountNumber();
-            }else{
+            } else {
                 continue;
             }
-            if("Deposit".equalsIgnoreCase(transaction.getType())){
-                debitOrCredit="CREDIT";
-            }else if("Withdrawal".equalsIgnoreCase(transaction.getType())){
-                debitOrCredit="DEBIT";
+            if ("Deposit".equalsIgnoreCase(transaction.getType())) {
+                debitOrCredit = "CREDIT";
+            } else if ("Withdrawal".equalsIgnoreCase(transaction.getType())) {
+                debitOrCredit = "DEBIT";
             } else if ("Transfer".equalsIgnoreCase((transaction.getType()))) {
-                if(transaction.getAccount()!=null && transaction.getAccount().getId().equals(accountId)){
-                    debitOrCredit="DEBIT";
-                }else{
-                    debitOrCredit="CREDIT";
+                if (transaction.getAccount() != null && transaction.getAccount().getId().equals(accountId)) {
+                    debitOrCredit = "DEBIT";
+                } else {
+                    debitOrCredit = "CREDIT";
                 }
-            }else{
-                debitOrCredit="UNKNOWN";
+            } else {
+                debitOrCredit = "UNKNOWN";
             }
-            TransactionDTO dto = new TransactionDTO(transaction.getTransactionId(), accountNumber, transaction.getType(), transaction.getAmount(), transaction.getStatus(), transaction.getTimestamp(),debitOrCredit
+            TransactionDTO dto = new TransactionDTO(transaction.getTransactionId(), accountNumber, transaction.getType(), transaction.getAmount(), transaction.getStatus(), transaction.getTimestamp(), debitOrCredit
             );
             history.add(dto);
         }
         return history;
     }
 
-    public List<TransactionDTO> getTransferHistory(Long accountId){
-        List<Transaction> transactions = transactionRepository.findByAccount_IdAndTypeIgnoreCaseOrReceiverAccount_IdAndTypeIgnoreCase(accountId,"TRANSFER",accountId,"TRANSFER");
+    public List<TransactionDTO> getTransferHistory(Long accountId) {
+        List<Transaction> transactions = transactionRepository.findByAccount_IdAndTypeIgnoreCaseOrReceiverAccount_IdAndTypeIgnoreCase(accountId, "TRANSFER", accountId, "TRANSFER");
 
         List<TransactionDTO> history = new ArrayList<>();
 
-        for(Transaction transaction:transactions){
-             String accountNumber;
-             String debitOrCredit;
+        for (Transaction transaction : transactions) {
+            String accountNumber;
+            String debitOrCredit;
 
-             if(transaction.getAccount()!=null && transaction.getAccount().getId().equals(accountId)){
-                 accountNumber=transaction.getAccount().getAccountNumber();
-                 debitOrCredit="DEBIT";
-             }else if(transaction.getReceiverAccount() != null && transaction.getReceiverAccount().getId().equals(accountId)) {
+            if (transaction.getAccount() != null && transaction.getAccount().getId().equals(accountId)) {
+                accountNumber = transaction.getAccount().getAccountNumber();
+                debitOrCredit = "DEBIT";
+            } else if (transaction.getReceiverAccount() != null && transaction.getReceiverAccount().getId().equals(accountId)) {
                 accountNumber = transaction.getReceiverAccount().getAccountNumber();
                 debitOrCredit = "CREDIT";
-            }else{
-                 continue;
-             }
+            } else {
+                continue;
+            }
 
-             TransactionDTO dto = new TransactionDTO(transaction.getTransactionId(),accountNumber,transaction.getType(),transaction.getAmount(),transaction.getStatus(),transaction.getTimestamp(),debitOrCredit);
-             history.add(dto);
+            TransactionDTO dto = new TransactionDTO(transaction.getTransactionId(), accountNumber, transaction.getType(), transaction.getAmount(), transaction.getStatus(), transaction.getTimestamp(), debitOrCredit);
+            history.add(dto);
         }
         return history;
     }
+
     @Transactional
-    public void transfer(String transactionId, Long senderId, Long receiverId, BigDecimal amount){
+    public void transfer(String transactionId, Long senderId, Long receiverId, BigDecimal amount) {
 
-        if(transactionId==null || transactionId.isBlank()){
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Transaction ID cannot be empty");
+        if (transactionId == null || transactionId.isBlank()) {
+            throw new InvalidRequestException("Transaction ID cannot be empty");
         }
 
-        if(senderId==null || receiverId==null){
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Sender ID and receiver ID cannot be null");
+        if (senderId == null || receiverId == null) {
+            throw new InvalidRequestException("Sender ID and receiver ID cannot be null");
         }
 
-        logger.info("Transfer request received | Transaction ID: {} | Sender ID: {} | Receiver ID: {} | Thread: {}",transactionId,senderId,receiverId,Thread.currentThread().getName());
+        logger.info("Transfer request received | Transaction ID: {} | Sender ID: {} | Receiver ID: {} | Thread: {}", transactionId, senderId, receiverId, Thread.currentThread().getName());
         long start = System.currentTimeMillis();
-        if(transactionRepository.existsByTransactionId(transactionId)){
+        if (transactionRepository.existsByTransactionId(transactionId)) {
             LocalDateTime now = LocalDateTime.now();
             FailedTransaction failed = new FailedTransaction();
             failed.setRequestTransactionId(transactionId);
@@ -310,93 +318,93 @@ public class AccountService {
             failed.setTime(now);
             failedTransactionService.saveFailed(failed);
 
-            logger.warn("Transfer rejected | Transaction ID: {} | Reason: {} | Thread: {}", transactionId,"DUPLICATE_TRANSACTION_ID",Thread.currentThread().getName());
+            logger.warn("Transfer rejected | Transaction ID: {} | Reason: {} | Thread: {}", transactionId, "DUPLICATE_TRANSACTION_ID", Thread.currentThread().getName());
 
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Duplicate Transaction ID found");
+            throw new DuplicateTransactionException("Duplicate Transaction ID found");
 
         }
 
-        if(senderId.equals(receiverId)){
+        if (senderId.equals(receiverId)) {
             LocalDateTime now = LocalDateTime.now();
-            Transaction transaction = new Transaction(transactionId,null,null,"TRANSFER",amount==null ? BigDecimal.ZERO:amount,"FAILED",now);
+            Transaction transaction = new Transaction(transactionId, null, null, "TRANSFER", amount == null ? BigDecimal.ZERO : amount, "FAILED", now);
 
             transaction.setFailureReason("Sender and receiver accounts are same");
 
-            FailedTransaction failedTransaction = new FailedTransaction(transaction,"SAME_ACCOUNT_NUMBER","Cannot transfer money to same account",now);
+            FailedTransaction failedTransaction = new FailedTransaction(transaction, "SAME_ACCOUNT_NUMBER", "Cannot transfer money to same account", now);
             failedTransactionService.saveFailed(failedTransaction);
 
-            logger.warn("Transferrejected | Transaction ID: {} | Sender ID: {} | Receiver ID: {} | Reason: {} | Thread: {}",transactionId,senderId,receiverId,"SAME_ACCOUNT_TRANSFER",Thread.currentThread().getName());
+            logger.warn("Transferrejected | Transaction ID: {} | Sender ID: {} | Receiver ID: {} | Reason: {} | Thread: {}", transactionId, senderId, receiverId, "SAME_ACCOUNT_TRANSFER", Thread.currentThread().getName());
 
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Cannot transfer to same account");
+            throw new InvalidRequestException("Cannot transfer to same account");
         }
         Account sender;
         Account receiver;
 
-        if(senderId<receiverId){
+        if (senderId < receiverId) {
             sender = accountRepository.findByIdForUpdate(senderId).orElse(null);
             receiver = accountRepository.findByIdForUpdate(receiverId).orElse(null);
-        }else{
+        } else {
             receiver = accountRepository.findByIdForUpdate(receiverId).orElse(null);
             sender = accountRepository.findByIdForUpdate(senderId).orElse(null);
         }
-        if(sender==null || receiver==null){
+        if (sender == null || receiver == null) {
 
             LocalDateTime now = LocalDateTime.now();
-            Transaction transaction = new Transaction(transactionId,sender,receiver,"TRANSFER",amount==null ? BigDecimal.ZERO:amount,"FAILED",now);
+            Transaction transaction = new Transaction(transactionId, sender, receiver, "TRANSFER", amount == null ? BigDecimal.ZERO : amount, "FAILED", now);
 
-            transaction.setRequestedAccountId(sender==null ? senderId:receiverId);
+            transaction.setRequestedAccountId(sender == null ? senderId : receiverId);
 
             transaction.setFailureReason("Sender or receiver account not found");
 
-            FailedTransaction failedTransaction = new FailedTransaction(transaction,"ACCOUNT_NOT_FOUND","Sender or receiver account does not exist",now);
+            FailedTransaction failedTransaction = new FailedTransaction(transaction, "ACCOUNT_NOT_FOUND", "Sender or receiver account does not exist", now);
             failedTransactionService.saveFailed(failedTransaction);
 
-            logger.warn("Transfer rejected | Transaction ID: {} | Sender ID: {} | Receiver ID: {} | Reason:{} | Thread: {}",transactionId,senderId,receiverId,"ACCOUNT_NOT_FOUND",Thread.currentThread().getName());
+            logger.warn("Transfer rejected | Transaction ID: {} | Sender ID: {} | Receiver ID: {} | Reason:{} | Thread: {}", transactionId, senderId, receiverId, "ACCOUNT_NOT_FOUND", Thread.currentThread().getName());
 
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Sender or receiver account not found");
+            throw new ResourceNotFoundException("Sender or receiver account not found");
 
 
         }
-        if(!"ACTIVE".equalsIgnoreCase(sender.getStatus()) || !"ACTIVE".equalsIgnoreCase(receiver.getStatus())){
+        if (!"ACTIVE".equalsIgnoreCase(sender.getStatus()) || !"ACTIVE".equalsIgnoreCase(receiver.getStatus())) {
 
             LocalDateTime now = LocalDateTime.now();
-            Transaction transaction = new Transaction(transactionId,sender,receiver,"TRANSFER",amount==null ? BigDecimal.ZERO:amount,"FAILED",now);
+            Transaction transaction = new Transaction(transactionId, sender, receiver, "TRANSFER", amount == null ? BigDecimal.ZERO : amount, "FAILED", now);
 
             transaction.setFailureReason("Sender or receiver account is inactive");
 
-            FailedTransaction failedTransaction = new FailedTransaction(transaction,"ACCOUNT_INACTIVE","Both accounts must be active for a transfer",now);
+            FailedTransaction failedTransaction = new FailedTransaction(transaction, "ACCOUNT_INACTIVE", "Both accounts must be active for a transfer", now);
             failedTransactionService.saveFailed(failedTransaction);
 
-            logger.warn("Transfer rejected | Transaction ID: {} | Sender ID: {} | Receiver ID: {} | Reason:{} | Thread: {}",transactionId,senderId,receiverId,"ACCOUNT_INACTIVE",Thread.currentThread().getName());
+            logger.warn("Transfer rejected | Transaction ID: {} | Sender ID: {} | Receiver ID: {} | Reason:{} | Thread: {}", transactionId, senderId, receiverId, "ACCOUNT_INACTIVE", Thread.currentThread().getName());
 
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Both accounts must be active");
+            throw new InvalidRequestException("Both accounts must be active");
         }
-        if(amount==null || amount.compareTo(BigDecimal.ZERO)<=0){
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             LocalDateTime now = LocalDateTime.now();
-            Transaction transaction = new Transaction(transactionId,sender,receiver,"TRANSFER",amount==null ? BigDecimal.ZERO:amount,"FAILED",now);
+            Transaction transaction = new Transaction(transactionId, sender, receiver, "TRANSFER", amount == null ? BigDecimal.ZERO : amount, "FAILED", now);
 
             transaction.setFailureReason("Invalid transfer amount");
 
-            FailedTransaction failedTransaction = new FailedTransaction(transaction,"INVALID_AMOUNT","Transfer amount must be greater than zero",now);
+            FailedTransaction failedTransaction = new FailedTransaction(transaction, "INVALID_AMOUNT", "Transfer amount must be greater than zero", now);
             failedTransactionService.saveFailed(failedTransaction);
 
-            logger.warn("Transfer rejected | Transaction ID: {} | Sender ID: {} | Receiver ID: {} | Reason:{} | Thread: {}",transactionId,senderId,receiverId,"INVALID_AMOUNT",Thread.currentThread().getName());
+            logger.warn("Transfer rejected | Transaction ID: {} | Sender ID: {} | Receiver ID: {} | Reason:{} | Thread: {}", transactionId, senderId, receiverId, "INVALID_AMOUNT", Thread.currentThread().getName());
 
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Transfer amount must be greater than zero");
+            throw new InvalidRequestException("Transfer amount must be greater than zero");
         }
-        if(sender.getBalance().compareTo(amount)<0){
+        if (sender.getBalance().compareTo(amount) < 0) {
 
             LocalDateTime now = LocalDateTime.now();
-            Transaction transaction = new Transaction(transactionId,sender,receiver,"TRANSFER",amount==null ? BigDecimal.ZERO:amount,"FAILED",now);
+            Transaction transaction = new Transaction(transactionId, sender, receiver, "TRANSFER", amount == null ? BigDecimal.ZERO : amount, "FAILED", now);
 
             transaction.setFailureReason("Insufficient balance");
 
-            FailedTransaction failedTransaction = new FailedTransaction(transaction,"INSUFFICIENT_BALANCE","Insufficient balance in sender account",now);
+            FailedTransaction failedTransaction = new FailedTransaction(transaction, "INSUFFICIENT_BALANCE", "Insufficient balance in sender account", now);
             failedTransactionService.saveFailed(failedTransaction);
 
-            logger.warn("Transfer rejected | Transaction ID: {} | Sender ID: {} | Receiver ID: {} | Reason:{} | Thread: {}",transactionId,senderId,receiverId,"INSUFFICIENT_BALANCE",Thread.currentThread().getName());
+            logger.warn("Transfer rejected | Transaction ID: {} | Sender ID: {} | Receiver ID: {} | Reason:{} | Thread: {}", transactionId, senderId, receiverId, "INSUFFICIENT_BALANCE", Thread.currentThread().getName());
 
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Insufficient balance");
+            throw new InsufficientBalanceException("Insufficient balance");
         }
         sender.setBalance(sender.getBalance().subtract(amount));
         receiver.setBalance(receiver.getBalance().add(amount));
@@ -404,16 +412,68 @@ public class AccountService {
         accountRepository.save(sender);
         accountRepository.save(receiver);
 
-        Transaction transaction = new Transaction(transactionId,sender,receiver,"TRANSFER",amount,"SUCCESS",LocalDateTime.now());
+        Transaction transaction = new Transaction(transactionId, sender, receiver, "TRANSFER", amount, "SUCCESS", LocalDateTime.now());
 
         Transaction savedTransaction = transactionRepository.save(transaction);
-        long duration = System.currentTimeMillis()-start;
+        long duration = System.currentTimeMillis() - start;
 
-        TransactionAudit audit = new TransactionAudit(savedTransaction,LocalDateTime.now(),Thread.currentThread().getName(),duration);
+        TransactionAudit audit = new TransactionAudit(savedTransaction, LocalDateTime.now(), Thread.currentThread().getName(), duration);
         transactionAuditRepository.save(audit);
 
 
-        logger.info("Transfer completed | Transaction ID: {} | Amount: {} | Result: SUCCESS | Duration: {} ms | Thread: {}",transactionId,amount,duration,Thread.currentThread().getName());
+        logger.info("Transfer completed | Transaction ID: {} | Amount: {} | Result: SUCCESS | Duration: {} ms | Thread: {}", transactionId, amount, duration, Thread.currentThread().getName());
 
     }
+
+    public List<TransactionDTO> getAllTransactionHistory() {
+        List<Transaction> transactions = transactionRepository.findAll();
+        List<TransactionDTO> history = new ArrayList<>();
+
+        for (Transaction transaction : transactions) {
+
+            String accountNumber;
+            String debitOrCredit;
+
+            if (transaction.getAccount() != null) {
+                accountNumber = transaction.getAccount().getAccountNumber();
+                debitOrCredit = "DEBIT";
+            } else if (transaction.getReceiverAccount() != null) {
+                accountNumber = transaction.getReceiverAccount().getAccountNumber();
+                debitOrCredit = "CREDIT";
+            } else {
+                accountNumber = "N/A";
+                debitOrCredit = "UNKNOWN";
+            }
+
+            TransactionDTO dto = new TransactionDTO(transaction.getTransactionId(), accountNumber, transaction.getType(), transaction.getAmount(), transaction.getStatus(), transaction.getTimestamp(), debitOrCredit);
+            history.add(dto);
+        }
+        return history;
+    }
+
+    public List<Account> getAllAccounts() {
+
+        return accountRepository.findAll();
+    }
+
+    public List<Account> getAccountsByCustomerId(Long customerId) {
+        return accountRepository.findByCustomer_Id(customerId);
+    }
+
+    public List<FailedTransaction> getFailedTransactionByCustomerId(Long customerId) {
+
+        List<Account> accounts = accountRepository.findByCustomer_Id(customerId);
+
+        List<Long> accountIds = accounts.stream().map(Account::getId).toList();
+
+        return failedTransactionService.getFailedTransactionsByAccountIds(accountIds);
+    }
+
+    public Account getAccountByNumber(String accountNumber) {
+
+        return accountRepository.findByAccountNumber(accountNumber).orElseThrow(() -> new ResourceNotFoundException("Account not found"
+        ));
+    }
 }
+
+

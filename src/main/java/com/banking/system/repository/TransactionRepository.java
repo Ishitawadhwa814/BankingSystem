@@ -13,4 +13,5 @@ public interface TransactionRepository extends JpaRepository<Transaction,Long>{
 
     boolean existsByTransactionId(String transactionId);
 
+    long countByStatus(String status);
 }

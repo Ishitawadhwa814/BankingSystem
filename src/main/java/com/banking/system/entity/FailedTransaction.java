@@ -18,6 +18,12 @@ public class FailedTransaction {
     @Column(name="request_transaction_id")
     private String requestTransactionId;
 
+    @Column(name="requested_account_id")
+    private Long requestedAccountId;
+
+    @Column(name="requested_receiver_account_id")
+    private Long requestedReceiverAccountId;
+
     @Column(nullable = false)
     private String error;
 
