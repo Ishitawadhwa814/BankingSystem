@@ -9,23 +9,40 @@ function Transactions() {
     const [searchTerm, setSearchTerm] = useState('')
     const [statusFilter, setStatusFilter] = useState('ALL')
 
+    const [currentPage, setCurrentPage] = useState(0)
+    const [totalPages, setTotalPages] = useState(0)
+    const [totalElements, setTotalElements] = useState(0)
+
+    const pageSize = 10
+
+    const fetchTransactions = async (page = 0) => {
+        try {
+            setLoading(true)
+
+            const response = await fetch(
+                `http://localhost:8080/api/transactions?page=${page}&size=${pageSize}`
+            )
+
+            if (!response.ok) {
+                throw new Error('Unable to fetch transactions')
+            }
+
+            const data = await response.json()
+
+            setTransactions(data.content || [])
+            setCurrentPage(data.number)
+            setTotalPages(data.totalPages)
+            setTotalElements(data.totalElements)
+            setError('')
+        } catch (err) {
+            setError(err.message || 'Something went wrong')
+        } finally {
+            setLoading(false)
+        }
+    }
+
     useEffect(() => {
-        fetch('http://localhost:8080/api/transactions')
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error('Unable to fetch transactions')
-                }
-                return response.json()
-            })
-            .then((data) => {
-                setTransactions(data)
-            })
-            .catch((err) => {
-                setError(err.message)
-            })
-            .finally(() => {
-                setLoading(false)
-            })
+        fetchTransactions(0)
     }, [])
 
     const filteredTransactions = transactions.filter((transaction) => {
@@ -116,7 +133,7 @@ function Transactions() {
                                         </span>
                                 </td>
                                 <td>
-                                    {new Date(transaction.time).toLocaleString('en-IN')}
+                                    {transaction.time ? new Date(transaction.time).toLocaleString('en-IN') : 'N/A'}
                                 </td>
                             </tr>
                         ))
@@ -129,8 +146,28 @@ function Transactions() {
                 </table>
             </div>
 
+            <div className="pagination">
+                <button
+                    onClick={() => fetchTransactions(currentPage - 1)}
+                    disabled={currentPage === 0 || loading}
+                >
+                    Previous
+                </button>
+
+                <span>
+                    Page {totalPages === 0 ? 0 : currentPage + 1} of {totalPages}
+                </span>
+
+                <button
+                    onClick={() => fetchTransactions(currentPage + 1)}
+                    disabled={currentPage >= totalPages - 1 || loading}
+                >
+                    Next
+                </button>
+            </div>
+
             <p className="transaction-count">
-                Showing {filteredTransactions.length} of {transactions.length} transactions
+                Showing {filteredTransactions.length} of {totalElements} transactions
             </p>
         </div>
     )

@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 public class FailedTransactionService {
 
@@ -28,5 +30,18 @@ public class FailedTransactionService {
         }
             failedTransactionRepository.save(failedTransaction);
     }
-}
 
+
+    public List<FailedTransaction> getAllFailedTransactions() {
+        return failedTransactionRepository.findAll();
+    }
+
+    public List<FailedTransaction> getFailedTransactionsByAccountIds(List<Long> accountIds) {
+
+        if (accountIds == null || accountIds.isEmpty()) {
+            return List.of();
+        }
+
+        return failedTransactionRepository.findByAccountIds(accountIds);
+    }
+}

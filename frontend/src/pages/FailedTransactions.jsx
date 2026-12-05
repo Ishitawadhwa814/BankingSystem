@@ -9,8 +9,17 @@ function FailedTransactions() {
     const [searchTerm, setSearchTerm] = useState('')
     const [reasonFilter, setReasonFilter] = useState('ALL')
 
+    const [currentPage, setCurrentPage] = useState(0)
+    const [totalPages, setTotalPages] = useState(0)
+    const [totalElements, setTotalElements] = useState(0)
+
+    const pageSize = 10
+
     useEffect(() => {
-        fetch('http://localhost:8080/api/failed-transactions')
+        setLoading(true)
+        setError('')
+
+        fetch(`http://localhost:8080/api/failed-transactions?page=${currentPage}&size=${pageSize}`)
             .then((response) => {
                 if (!response.ok) {
                     throw new Error('Unable to fetch failed transactions')
@@ -18,7 +27,9 @@ function FailedTransactions() {
                 return response.json()
             })
             .then((data) => {
-                setTransactions(data)
+                setTransactions(data.content || [])
+                setTotalPages(data.totalPages || 0)
+                setTotalElements(data.totalElements || 0)
             })
             .catch((err) => {
                 setError(err.message)
@@ -26,7 +37,7 @@ function FailedTransactions() {
             .finally(() => {
                 setLoading(false)
             })
-    }, [])
+    }, [currentPage])
 
     const filteredTransactions = transactions.filter((transaction) => {
         const search = searchTerm.trim().toLowerCase()
@@ -140,8 +151,28 @@ function FailedTransactions() {
             </div>
 
             <p className="transaction-count">
-                Showing {filteredTransactions.length} of {transactions.length} failed transactions
+                Showing {filteredTransactions.length} of {totalElements} failed transactions
             </p>
+
+            <div className="pagination-controls">
+                <button
+                    onClick={() => setCurrentPage((page) => page - 1)}
+                    disabled={currentPage === 0}
+                >
+                    Previous
+                </button>
+
+                <span>
+                    Page {totalPages === 0 ? 0 : currentPage + 1} of {totalPages}
+                </span>
+
+                <button
+                    onClick={() => setCurrentPage((page) => page + 1)}
+                    disabled={currentPage >= totalPages - 1 || totalPages === 0}
+                >
+                    Next
+                </button>
+            </div>
         </div>
     )
 }

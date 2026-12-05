@@ -9,23 +9,31 @@ import Transactions from './pages/Transactions'
 import FailedTransactions from './pages/FailedTransactions'
 import Reports from './pages/Reports'
 import CustomerDashboard from './pages/CustomerDashboard'
+import SetTransactionPin from './pages/SetTransactionPin'
 
 function App() {
     const [activePortal, setActivePortal] = useState('Admin')
     const [adminLoggedIn, setAdminLoggedIn] = useState(false)
     const [customer, setCustomer] = useState(null)
+    const [activationCustomer, setActivationCustomer] = useState(null)
     const [activePage, setActivePage] = useState('Dashboard')
+
+    const [authStage, setAuthStage] = useState('login')
 
     const [username, setUsername] = useState('')
     const [password, setPassword] = useState('')
-    const [customerName, setCustomerName] = useState('')
     const [accountNumber, setAccountNumber] = useState('')
+    const [activationCode, setActivationCode] = useState('')
+    const [confirmPassword, setConfirmPassword] = useState('')
+
     const [error, setError] = useState('')
+    const [success, setSuccess] = useState('')
     const [loading, setLoading] = useState(false)
 
     const handleLogin = async (e) => {
         e.preventDefault()
         setError('')
+        setSuccess('')
 
         if (activePortal === 'Admin') {
             if (username === 'admin' && password === 'admin123') {
@@ -36,46 +44,144 @@ function App() {
             return
         }
 
+        if (authStage === 'activation') {
+            if (!accountNumber.trim()) {
+                setError('Please enter your account number')
+                return
+            }
+
+            if (!/^\d{6}$/.test(activationCode)) {
+                setError('Activation code must contain exactly 6 digits')
+                return
+            }
+        }
+
+        if (authStage === 'createPassword') {
+            if (password.length < 8) {
+                setError('Password must contain at least 8 characters')
+                return
+            }
+
+            if (password !== confirmPassword) {
+                setError('Passwords do not match')
+                return
+            }
+        }
+
+        if (authStage === 'login') {
+            if (!accountNumber.trim() || !password) {
+                setError('Please enter your account number and password')
+                return
+            }
+        }
+
         try {
             setLoading(true)
 
-            const params = new URLSearchParams({
-                customerName: customerName,
-                accountNumber: accountNumber
-            })
+            let endpoint = ''
+            let requestBody = {}
+
+            if (authStage === 'activation') {
+                endpoint = '/api/auth/activate'
+                requestBody = {
+                    accountNumber: accountNumber.trim(),
+                    activationCode: activationCode.trim()
+                }
+            } else if (authStage === 'createPassword') {
+                endpoint = '/api/auth/create-password'
+                requestBody = {
+                    password
+                }
+            } else {
+                endpoint = '/api/auth/customer-login'
+                requestBody = {
+                    accountNumber: accountNumber.trim(),
+                    password
+                }
+            }
 
             const response = await fetch(
-                `http://localhost:8080/api/auth/customer-login?${params.toString()}`,
+                `http://localhost:8080${endpoint}`,
                 {
-                    method: 'POST'
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(requestBody)
                 }
             )
 
-            const data = await response.json()
+            const responseText = await response.text()
+
+            let data = {}
+
+            try {
+                data = responseText ? JSON.parse(responseText) : {}
+            } catch {
+                data = { message: responseText }
+            }
 
             if (!response.ok) {
                 throw new Error(
-                    data.message || data.detail || 'Invalid customer name or account number'
+                    data.message ||
+                    data.detail ||
+                    data.error ||
+                    'Something went wrong. Please try again.'
                 )
             }
 
-            setCustomer(data)
+            if (authStage === 'activation') {
+                setActivationCustomer(data)
+                setAuthStage('createPassword')
+                setActivationCode('')
+                setPassword('')
+                setConfirmPassword('')
+                setSuccess('')
+            } else if (authStage === 'createPassword') {
+                setAuthStage('login')
+                setPassword('')
+                setConfirmPassword('')
+                setActivationCode('')
+                setSuccess('Password created successfully. Please sign in.')
+            } else {
+                setCustomer(data)
+                setActivationCustomer(null)
+                setPassword('')
+                setSuccess('')
+            }
+
         } catch (err) {
-            setError(err.message || 'Unable to login. Please try again.')
+            setError(err.message || 'Something went wrong. Please try again.')
         } finally {
             setLoading(false)
         }
     }
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
+        if (customer || activationCustomer) {
+            try {
+                await fetch('http://localhost:8080/api/auth/logout', {
+                    method: 'POST',
+                    credentials: 'include'
+                })
+            } catch (err) {
+                console.error('Logout error:', err)
+            }
+        }
+
         setAdminLoggedIn(false)
         setCustomer(null)
+        setActivationCustomer(null)
         setActivePortal('Admin')
         setUsername('')
         setPassword('')
-        setCustomerName('')
         setAccountNumber('')
+        setActivationCode('')
+        setConfirmPassword('')
+        setAuthStage('login')
         setError('')
+        setSuccess('')
         setActivePage('Dashboard')
     }
 
@@ -83,9 +189,37 @@ function App() {
         setActivePortal(portal)
         setUsername('')
         setPassword('')
-        setCustomerName('')
         setAccountNumber('')
+        setActivationCode('')
+        setConfirmPassword('')
+        setAuthStage('login')
+        setActivationCustomer(null)
         setError('')
+        setSuccess('')
+    }
+
+    const changeAuthenticationMode = (stage) => {
+        setAuthStage(stage)
+        setPassword('')
+        setConfirmPassword('')
+        setActivationCode('')
+        setError('')
+        setSuccess('')
+    }
+
+    if (customer && !customer.transactionPinSet) {
+        return (
+            <SetTransactionPin
+                customerName={customer.customerName}
+                onPinSet={() => {
+                    setCustomer(prev => ({
+                        ...prev,
+                        transactionPinSet: true
+                    }))
+                }}
+                onLogout={handleLogout}
+            />
+        )
     }
 
     if (customer) {
@@ -102,6 +236,7 @@ function App() {
         return (
             <div className="login-page">
                 <div className="login-card">
+
                     <div className="login-brand">
                         <div className="login-logo">B</div>
                         <h1>Banking System</h1>
@@ -125,19 +260,49 @@ function App() {
                     </div>
 
                     <div className="login-content">
+
                         <h2>
                             {activePortal === 'Admin'
                                 ? 'Administrator Login'
-                                : 'Customer Login'}
+                                : authStage === 'activation'
+                                    ? 'Activate Your Account'
+                                    : authStage === 'createPassword'
+                                        ? 'Create Your Password'
+                                        : 'Customer Login'}
                         </h2>
 
                         <p className="login-description">
                             {activePortal === 'Admin'
                                 ? 'Sign in to manage banking operations.'
-                                : 'Access your personal banking account.'}
+                                : authStage === 'activation'
+                                    ? 'Enter your account number and activation code.'
+                                    : authStage === 'createPassword'
+                                        ? `Welcome ${activationCustomer?.customerName || ''}! Create a password for your account.`
+                                        : 'Access your personal banking account.'}
                         </p>
 
+                        {activePortal === 'Customer' && authStage !== 'createPassword' && (
+                            <div className="login-tabs">
+                                <button
+                                    type="button"
+                                    className={authStage === 'login' ? 'login-tab active' : 'login-tab'}
+                                    onClick={() => changeAuthenticationMode('login')}
+                                >
+                                    Sign In
+                                </button>
+
+                                <button
+                                    type="button"
+                                    className={authStage === 'activation' ? 'login-tab active' : 'login-tab'}
+                                    onClick={() => changeAuthenticationMode('activation')}
+                                >
+                                    First-Time Activation
+                                </button>
+                            </div>
+                        )}
+
                         <form onSubmit={handleLogin}>
+
                             {activePortal === 'Admin' ? (
                                 <>
                                     <div className="login-field">
@@ -162,19 +327,8 @@ function App() {
                                         />
                                     </div>
                                 </>
-                            ) : (
+                            ) : authStage === 'activation' ? (
                                 <>
-                                    <div className="login-field">
-                                        <label>Customer Name</label>
-                                        <input
-                                            type="text"
-                                            placeholder="Enter your full name"
-                                            value={customerName}
-                                            onChange={(e) => setCustomerName(e.target.value)}
-                                            required
-                                        />
-                                    </div>
-
                                     <div className="login-field">
                                         <label>Account Number</label>
                                         <input
@@ -185,24 +339,124 @@ function App() {
                                             required
                                         />
                                     </div>
+
+                                    <div className="login-field">
+                                        <label>Activation Code</label>
+                                        <input
+                                            type="text"
+                                            inputMode="numeric"
+                                            placeholder="Enter your 6-digit activation code"
+                                            value={activationCode}
+                                            onChange={(e) => setActivationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                            maxLength={6}
+                                            required
+                                        />
+                                    </div>
+                                </>
+                            ) : authStage === 'createPassword' ? (
+                                <>
+                                    <div className="login-field">
+                                        <label>Create Password</label>
+                                        <input
+                                            type="password"
+                                            placeholder="Create a password (minimum 8 characters)"
+                                            value={password}
+                                            onChange={(e) => setPassword(e.target.value)}
+                                            minLength={8}
+                                            required
+                                        />
+                                    </div>
+
+                                    <div className="login-field">
+                                        <label>Confirm Password</label>
+                                        <input
+                                            type="password"
+                                            placeholder="Re-enter your password"
+                                            value={confirmPassword}
+                                            onChange={(e) => setConfirmPassword(e.target.value)}
+                                            minLength={8}
+                                            required
+                                        />
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <div className="login-field">
+                                        <label>Account Number</label>
+                                        <input
+                                            type="text"
+                                            placeholder="Enter your account number"
+                                            value={accountNumber}
+                                            onChange={(e) => setAccountNumber(e.target.value)}
+                                            required
+                                        />
+                                    </div>
+
+                                    <div className="login-field">
+                                        <label>Password</label>
+                                        <input
+                                            type="password"
+                                            placeholder="Enter your password"
+                                            value={password}
+                                            onChange={(e) => setPassword(e.target.value)}
+                                            required
+                                        />
+                                    </div>
                                 </>
                             )}
 
-                            {error && <div className="login-error">{error}</div>}
+                            {error && (
+                                <div className="login-error">
+                                    {error}
+                                </div>
+                            )}
+
+                            {success && (
+                                <div className="login-success">
+                                    {success}
+                                </div>
+                            )}
 
                             <button
                                 type="submit"
                                 className="login-submit"
                                 disabled={loading}
                             >
-                                {loading ? 'Signing In...' : 'Sign In'}
+                                {loading
+                                    ? 'Please Wait...'
+                                    : activePortal === 'Admin'
+                                        ? 'Sign In'
+                                        : authStage === 'activation'
+                                            ? 'Verify Activation Code'
+                                            : authStage === 'createPassword'
+                                                ? 'Create Password'
+                                                : 'Sign In'}
                             </button>
+
                         </form>
+
+                        {activePortal === 'Customer' && authStage === 'createPassword' && (
+                            <button
+                                type="button"
+                                className="login-submit"
+                                onClick={() => {
+                                    setAuthStage('login')
+                                    setPassword('')
+                                    setConfirmPassword('')
+                                    setError('')
+                                    setSuccess('')
+                                }}
+                            >
+                                Back to Login
+                            </button>
+                        )}
+
                     </div>
 
                     <div className="login-footer">
                         © 2026 Banking System. All rights reserved.
                     </div>
+
                 </div>
             </div>
         )
@@ -211,6 +465,7 @@ function App() {
     return (
         <div className="admin-container">
             <aside className="sidebar">
+
                 <div className="brand">
                     <h2>Banking</h2>
                     <span>OPERATIONS PORTAL</span>
@@ -233,9 +488,11 @@ function App() {
                     <span>System Admin</span>
                     <button onClick={handleLogout}>Logout</button>
                 </div>
+
             </aside>
 
             <main className="main-content">
+
                 <header className="topbar">
                     <span>Banking / {activePage}</span>
                     <span>Administrator</span>
@@ -247,6 +504,7 @@ function App() {
                 {activePage === 'Transactions' && <Transactions />}
                 {activePage === 'Failed Transactions' && <FailedTransactions />}
                 {activePage === 'Reports' && <Reports />}
+
             </main>
         </div>
     )

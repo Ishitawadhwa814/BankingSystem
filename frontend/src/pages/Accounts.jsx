@@ -17,34 +17,59 @@ function Accounts() {
     const [saving, setSaving] = useState(false)
 
     const [searchTerm, setSearchTerm] = useState('')
+    const [searchType, setSearchType] = useState('accountNumber')
 
-    const fetchAccounts = async () => {
-        const response = await fetch('http://localhost:8080/api/accounts')
+    const [currentPage, setCurrentPage] = useState(0)
+    const [totalPages, setTotalPages] = useState(0)
+    const [totalElements, setTotalElements] = useState(0)
 
-        if (!response.ok) {
-            throw new Error('Unable to fetch accounts.')
+    const pageSize = 10
+
+    const fetchAccounts = async (page = currentPage) => {
+        try {
+            setLoading(true)
+
+            const response = await fetch(
+                `http://localhost:8080/api/accounts?page=${page}&size=${pageSize}`
+            )
+
+            if (!response.ok) {
+                throw new Error('Unable to fetch accounts.')
+            }
+
+            const data = await response.json()
+
+            setAccounts(data.content || [])
+            setCurrentPage(data.number)
+            setTotalPages(data.totalPages)
+            setTotalElements(data.totalElements)
+            setError('')
+        } catch (err) {
+            console.error('Fetch accounts error:', err)
+            setError(err.message || 'Unable to fetch accounts.')
+        } finally {
+            setLoading(false)
         }
-
-        const data = await response.json()
-        setAccounts(data)
     }
 
     const fetchCustomers = async () => {
-        const response = await fetch('http://localhost:8080/api/customers')
+        const response = await fetch(
+            'http://localhost:8080/api/customers?page=0&size=1000'
+        )
 
         if (!response.ok) {
             throw new Error('Unable to fetch customers.')
         }
 
         const data = await response.json()
-        setCustomers(data)
+        setCustomers(data.content || [])
     }
 
     useEffect(() => {
         const loadData = async () => {
             try {
                 await Promise.all([
-                    fetchAccounts(),
+                    fetchAccounts(0),
                     fetchCustomers()
                 ])
             } catch (err) {
@@ -58,24 +83,72 @@ function Accounts() {
         loadData()
     }, [])
 
-    const filteredCustomers = customers.filter((customer) => {
-        const search = customerSearch.trim().toLowerCase()
+    const filteredCustomers = customers
+        .filter((customer) => {
+            const search = customerSearch.trim().toLowerCase()
 
-        return (
-            customer.name?.toLowerCase().includes(search) ||
-            String(customer.id).includes(search)
-        )
-    })
+            if (!search) return true
 
-    const filteredAccounts = accounts.filter((account) => {
-        const search = searchTerm.trim().toLowerCase()
+            return (
+                String(customer.id) === search ||
+                (customer.name || '').toLowerCase().includes(search)
+            )
+        })
+        .sort((a, b) => {
+            const search = customerSearch.trim().toLowerCase()
 
-        return (
-            String(account.id).toLowerCase().includes(search) ||
-            (account.accountNumber || '').toLowerCase().includes(search) ||
-            (account.customer?.name || '').toLowerCase().includes(search)
-        )
-    })
+            const aExactId = String(a.id) === search
+            const bExactId = String(b.id) === search
+
+            return Number(bExactId) - Number(aExactId)
+        })
+
+    const filteredAccounts = accounts
+        .filter((account) => {
+            const search = searchTerm.trim().toLowerCase()
+
+            if (!search) return true
+
+            if (searchType === 'id') {
+                return String(account.id).includes(search)
+            }
+
+            if (searchType === 'accountNumber') {
+                return (account.accountNumber || '')
+                    .toLowerCase()
+                    .includes(search)
+            }
+
+            if (searchType === 'customerName') {
+                return (account.customer?.name || '')
+                    .toLowerCase()
+                    .includes(search)
+            }
+
+            return true
+        })
+        .sort((a, b) => {
+            const search = searchTerm.trim().toLowerCase()
+
+            if (!search) return 0
+
+            const getValue = (account) => {
+                if (searchType === 'id') {
+                    return String(account.id)
+                }
+
+                if (searchType === 'accountNumber') {
+                    return account.accountNumber || ''
+                }
+
+                return account.customer?.name || ''
+            }
+
+            return (
+                Number(getValue(b).toLowerCase() === search) -
+                Number(getValue(a).toLowerCase() === search)
+            )
+        })
 
     const handleAddAccount = async (e) => {
         e.preventDefault()
@@ -107,7 +180,7 @@ function Accounts() {
                 )
             }
 
-            await fetchAccounts()
+            await fetchAccounts(0)
 
             setCustomerId('')
             setCustomerSearch('')
@@ -115,7 +188,6 @@ function Accounts() {
 
             setMessage('Account created successfully.')
             setMessageType('success')
-
         } catch (err) {
             console.error('Add account error:', err)
 
@@ -126,7 +198,6 @@ function Accounts() {
             )
 
             setMessageType('error')
-
         } finally {
             setSaving(false)
         }
@@ -138,7 +209,6 @@ function Accounts() {
 
     return (
         <div className="customers-page">
-
             <div className="page-heading">
                 <h1>Accounts</h1>
                 <p>View and manage bank accounts.</p>
@@ -193,11 +263,12 @@ function Accounts() {
                                 ))}
                             </select>
 
-                            {customerSearch && !customerId && filteredCustomers.length === 0 && (
-                                <p className="error-message">
-                                    No matching customers found.
-                                </p>
-                            )}
+                            {customerSearch && !customerId &&
+                                filteredCustomers.length === 0 && (
+                                    <p className="error-message">
+                                        No matching customers found.
+                                    </p>
+                                )}
                         </div>
 
                         <button type="submit" disabled={saving}>
@@ -222,9 +293,27 @@ function Accounts() {
             )}
 
             <div className="customer-search">
+                <select
+                    value={searchType}
+                    onChange={(e) => {
+                        setSearchType(e.target.value)
+                        setSearchTerm('')
+                    }}
+                >
+                    <option value="accountNumber">Account Number</option>
+                    <option value="id">Account ID</option>
+                    <option value="customerName">Customer Name</option>
+                </select>
+
                 <input
                     type="text"
-                    placeholder="Search by account ID, account number or customer name..."
+                    placeholder={`Search by ${
+                        searchType === 'id'
+                            ? 'Account ID'
+                            : searchType === 'accountNumber'
+                                ? 'Account Number'
+                                : 'Customer Name'
+                    }...`}
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                 />
@@ -280,6 +369,27 @@ function Accounts() {
                 </table>
             </div>
 
+            <div className="pagination">
+                <button
+                    onClick={() => fetchAccounts(currentPage - 1)}
+                    disabled={currentPage === 0 || loading}
+                >
+                    Previous
+                </button>
+
+                <span>
+                    Page {totalPages === 0 ? 0 : currentPage + 1} of {totalPages}
+                </span>
+
+                <button
+                    onClick={() => fetchAccounts(currentPage + 1)}
+                    disabled={currentPage >= totalPages - 1 || totalPages === 0 || loading}
+                >
+                    Next
+                </button>
+            </div>
+
+            <p>Total Accounts: {totalElements}</p>
         </div>
     )
 }
