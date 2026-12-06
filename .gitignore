@@ -36,4 +36,11 @@ build/
 
 
 
-bankingSystem/
+
+# Local backups - do not upload
+bankingSystem/.git-inner-backup/
+bankingSystem/target/
+bankingSystem-backup/
+*.patch
+app-diff.txt
+bankingSystem/src/test/resources/application-Test.properties

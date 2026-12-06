@@ -27,12 +27,17 @@ function Customers() {
 
     const pageSize = 10
 
-    const fetchCustomers = async (page = currentPage) => {
+    const fetchCustomers = async (page = 0) => {
         try {
-            setLoading(true)
+            const params = new URLSearchParams({
+                page: String(page),
+                size: String(pageSize),
+                search: searchTerm.trim(),
+                searchType: searchType
+            })
 
             const response = await fetch(
-                `http://localhost:8080/api/customers?page=${page}&size=${pageSize}`
+                `http://localhost:8080/api/customers?${params.toString()}`
             )
 
             if (!response.ok) {
@@ -55,51 +60,12 @@ function Customers() {
     }
 
     useEffect(() => {
-        fetchCustomers(0)
-    }, [])
+        const timer = setTimeout(() => {
+            fetchCustomers(currentPage)
+        }, 300)
 
-    const filteredCustomers = customers
-        .filter((customer) => {
-            const search = searchTerm.trim().toLowerCase()
-
-            if (!search) return true
-
-            if (searchType === 'id') {
-                return String(customer.id).includes(search)
-            }
-
-            if (searchType === 'name') {
-                return (customer.name || '').toLowerCase().includes(search)
-            }
-
-            if (searchType === 'contact') {
-                return (customer.contact || '').includes(search)
-            }
-
-            return true
-        })
-        .sort((a, b) => {
-            const search = searchTerm.trim().toLowerCase()
-
-            if (!search) return 0
-
-            const getValue = (customer) => {
-                if (searchType === 'id') {
-                    return String(customer.id)
-                }
-
-                if (searchType === 'name') {
-                    return customer.name || ''
-                }
-
-                return customer.contact || ''
-            }
-
-            return (
-                Number(getValue(b).toLowerCase() === search) -
-                Number(getValue(a).toLowerCase() === search)
-            )
-        })
+        return () => clearTimeout(timer)
+    }, [currentPage, searchTerm, searchType])
 
     const handleAddCustomer = async (e) => {
         e.preventDefault()
@@ -394,9 +360,10 @@ function Customers() {
                     </tr>
                     </thead>
 
+
                     <tbody>
-                    {filteredCustomers.length > 0 ? (
-                        filteredCustomers.map((customer) => (
+                    {customers.length > 0 ? (
+                        customers.map((customer) => (
                             <tr key={customer.id}>
                                 <td>{customer.id}</td>
                                 <td>{customer.name}</td>
@@ -411,23 +378,24 @@ function Customers() {
                         </tr>
                     )}
                     </tbody>
+
                 </table>
             </div>
 
             <div className="pagination">
                 <button
-                    onClick={() => fetchCustomers(currentPage - 1)}
+                    onClick={() => setCurrentPage(currentPage - 1)}
                     disabled={currentPage === 0 || loading}
                 >
                     Previous
                 </button>
 
                 <span>
-                    Page {totalPages === 0 ? 0 : currentPage + 1} of {totalPages}
-                </span>
+        Page {totalPages === 0 ? 0 : currentPage + 1} of {totalPages}
+    </span>
 
                 <button
-                    onClick={() => fetchCustomers(currentPage + 1)}
+                    onClick={() => setCurrentPage(currentPage + 1)}
                     disabled={currentPage >= totalPages - 1 || totalPages === 0 || loading}
                 >
                     Next

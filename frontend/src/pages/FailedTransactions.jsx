@@ -15,62 +15,68 @@ function FailedTransactions() {
 
     const pageSize = 10
 
-    useEffect(() => {
-        setLoading(true)
-        setError('')
+    const reasons = [
+        'DUPLICATE_TRANSACTION_ID',
+        'PIN_VALIDATION_FAILED',
+        'ACCOUNT_NOT_FOUND',
+        'ACCOUNT_INACTIVE',
+        'INVALID_AMOUNT',
+        'INSUFFICIENT_BALANCE',
+        'SAME_ACCOUNT_NUMBER'
+    ]
 
-        fetch(`http://localhost:8080/api/failed-transactions?page=${currentPage}&size=${pageSize}`)
-            .then((response) => {
+    useEffect(() => {
+        const controller = new AbortController()
+
+        const timer = setTimeout(async () => {
+            try {
+                setError('')
+
+                const params = new URLSearchParams({
+                    page: String(currentPage),
+                    size: String(pageSize),
+                    search: searchTerm.trim(),
+                    reason: reasonFilter
+                })
+
+                const response = await fetch(
+                    `http://localhost:8080/api/failed-transactions?${params.toString()}`,
+                    { signal: controller.signal }
+                )
+
                 if (!response.ok) {
                     throw new Error('Unable to fetch failed transactions')
                 }
-                return response.json()
-            })
-            .then((data) => {
+
+                const data = await response.json()
+
                 setTransactions(data.content || [])
                 setTotalPages(data.totalPages || 0)
                 setTotalElements(data.totalElements || 0)
-            })
-            .catch((err) => {
-                setError(err.message)
-            })
-            .finally(() => {
-                setLoading(false)
-            })
-    }, [currentPage])
+                setCurrentPage(data.number || 0)
 
-    const filteredTransactions = transactions.filter((transaction) => {
-        const search = searchTerm.trim().toLowerCase()
+            } catch (err) {
+                if (err.name !== 'AbortError') {
+                    setError(err.message)
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setLoading(false)
+                }
+            }
+        }, 300)
 
-        const isNumericSearch = /^\d+$/.test(search)
+        return () => {
+            clearTimeout(timer)
+            controller.abort()
+        }
+    }, [currentPage, searchTerm, reasonFilter])
 
-        const matchesSearch = search === ''
-            ? true
-            : isNumericSearch
-                ? String(transaction.id) === search
-                : (
-                    (transaction.requestTransactionId || '').toLowerCase().includes(search) ||
-                    (transaction.error || '').toLowerCase().includes(search) ||
-                    (transaction.reason || '').toLowerCase().includes(search)
-                )
-
-        const matchesReason =
-            reasonFilter === 'ALL' ||
-            transaction.reason === reasonFilter
-
-        return matchesSearch && matchesReason
-    })
-
-    const reasons = [
-        ...new Set(
-            transactions
-                .map((transaction) => transaction.reason)
-                .filter(Boolean)
-        )
-    ]
-
-    if (loading) return <p>Loading failed transactions...</p>
-    if (error) return <p>{error}</p>
+    const clearFilters = () => {
+        setSearchTerm('')
+        setReasonFilter('ALL')
+        setCurrentPage(0)
+    }
 
     return (
         <div className="customers-page">
@@ -84,33 +90,38 @@ function FailedTransactions() {
                     type="text"
                     placeholder="Search by ID, transaction ID, error or reason..."
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={(e) => {
+                        setSearchTerm(e.target.value)
+                        setCurrentPage(0)
+                    }}
                 />
 
                 <select
                     value={reasonFilter}
-                    onChange={(e) => setReasonFilter(e.target.value)}
+                    onChange={(e) => {
+                        setReasonFilter(e.target.value)
+                        setCurrentPage(0)
+                    }}
                 >
                     <option value="ALL">All Failure Reasons</option>
 
                     {reasons.map((reason) => (
                         <option key={reason} value={reason}>
-                            {reason}
+                            {reason.replaceAll('_', ' ')}
                         </option>
                     ))}
                 </select>
 
                 {(searchTerm || reasonFilter !== 'ALL') && (
-                    <button
-                        onClick={() => {
-                            setSearchTerm('')
-                            setReasonFilter('ALL')
-                        }}
-                    >
+                    <button onClick={clearFilters}>
                         Clear
                     </button>
                 )}
             </div>
+
+            {error && (
+                <p className="error-message">{error}</p>
+            )}
 
             <div className="customer-table-container">
                 <table>
@@ -125,13 +136,19 @@ function FailedTransactions() {
                     </thead>
 
                     <tbody>
-                    {filteredTransactions.length > 0 ? (
-                        filteredTransactions.map((transaction) => (
+                    {loading ? (
+                        <tr>
+                            <td colSpan="5">
+                                Loading failed transactions...
+                            </td>
+                        </tr>
+                    ) : transactions.length > 0 ? (
+                        transactions.map((transaction) => (
                             <tr key={transaction.id}>
                                 <td>{transaction.id}</td>
                                 <td>{transaction.requestTransactionId || 'N/A'}</td>
-                                <td>{transaction.error}</td>
-                                <td>{transaction.reason}</td>
+                                <td>{transaction.error || 'N/A'}</td>
+                                <td>{transaction.reason || 'N/A'}</td>
                                 <td>
                                     {transaction.time
                                         ? new Date(transaction.time).toLocaleString('en-IN')
@@ -151,13 +168,13 @@ function FailedTransactions() {
             </div>
 
             <p className="transaction-count">
-                Showing {filteredTransactions.length} of {totalElements} failed transactions
+                Showing {transactions.length} of {totalElements} failed transactions
             </p>
 
             <div className="pagination-controls">
                 <button
-                    onClick={() => setCurrentPage((page) => page - 1)}
-                    disabled={currentPage === 0}
+                    onClick={() => setCurrentPage(page => page - 1)}
+                    disabled={currentPage === 0 || loading}
                 >
                     Previous
                 </button>
@@ -167,8 +184,8 @@ function FailedTransactions() {
                 </span>
 
                 <button
-                    onClick={() => setCurrentPage((page) => page + 1)}
-                    disabled={currentPage >= totalPages - 1 || totalPages === 0}
+                    onClick={() => setCurrentPage(page => page + 1)}
+                    disabled={currentPage >= totalPages - 1 || totalPages === 0 || loading}
                 >
                     Next
                 </button>

@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 
 function Accounts() {
@@ -27,10 +26,16 @@ function Accounts() {
 
     const fetchAccounts = async (page = currentPage) => {
         try {
-            setLoading(true)
+
+            const params = new URLSearchParams({
+                page: String(page),
+                size: String(pageSize),
+                search: searchTerm.trim(),
+                searchType
+            })
 
             const response = await fetch(
-                `http://localhost:8080/api/accounts?page=${page}&size=${pageSize}`
+                `http://localhost:8080/api/accounts?${params.toString()}`
             )
 
             if (!response.ok) {
@@ -40,9 +45,9 @@ function Accounts() {
             const data = await response.json()
 
             setAccounts(data.content || [])
-            setCurrentPage(data.number)
-            setTotalPages(data.totalPages)
-            setTotalElements(data.totalElements)
+            setCurrentPage(data.number ?? page)
+            setTotalPages(data.totalPages ?? 0)
+            setTotalElements(data.totalElements ?? 0)
             setError('')
         } catch (err) {
             console.error('Fetch accounts error:', err)
@@ -66,21 +71,24 @@ function Accounts() {
     }
 
     useEffect(() => {
-        const loadData = async () => {
+        const timer = setTimeout(() => {
+            fetchAccounts(currentPage)
+        }, 300)
+
+        return () => clearTimeout(timer)
+    }, [currentPage, searchTerm, searchType])
+
+    useEffect(() => {
+        const loadCustomers = async () => {
             try {
-                await Promise.all([
-                    fetchAccounts(0),
-                    fetchCustomers()
-                ])
+                await fetchCustomers()
             } catch (err) {
-                console.error('Loading error:', err)
-                setError(err.message)
-            } finally {
-                setLoading(false)
+                console.error('Loading customers error:', err)
+                setError(err.message || 'Unable to fetch customers.')
             }
         }
 
-        loadData()
+        loadCustomers()
     }, [])
 
     const filteredCustomers = customers
@@ -90,7 +98,7 @@ function Accounts() {
             if (!search) return true
 
             return (
-                String(customer.id) === search ||
+                String(customer.id).includes(search) ||
                 (customer.name || '').toLowerCase().includes(search)
             )
         })
@@ -101,53 +109,6 @@ function Accounts() {
             const bExactId = String(b.id) === search
 
             return Number(bExactId) - Number(aExactId)
-        })
-
-    const filteredAccounts = accounts
-        .filter((account) => {
-            const search = searchTerm.trim().toLowerCase()
-
-            if (!search) return true
-
-            if (searchType === 'id') {
-                return String(account.id).includes(search)
-            }
-
-            if (searchType === 'accountNumber') {
-                return (account.accountNumber || '')
-                    .toLowerCase()
-                    .includes(search)
-            }
-
-            if (searchType === 'customerName') {
-                return (account.customer?.name || '')
-                    .toLowerCase()
-                    .includes(search)
-            }
-
-            return true
-        })
-        .sort((a, b) => {
-            const search = searchTerm.trim().toLowerCase()
-
-            if (!search) return 0
-
-            const getValue = (account) => {
-                if (searchType === 'id') {
-                    return String(account.id)
-                }
-
-                if (searchType === 'accountNumber') {
-                    return account.accountNumber || ''
-                }
-
-                return account.customer?.name || ''
-            }
-
-            return (
-                Number(getValue(b).toLowerCase() === search) -
-                Number(getValue(a).toLowerCase() === search)
-            )
         })
 
     const handleAddAccount = async (e) => {
@@ -180,11 +141,12 @@ function Accounts() {
                 )
             }
 
-            await fetchAccounts(0)
-
             setCustomerId('')
             setCustomerSearch('')
             setShowForm(false)
+            setCurrentPage(0)
+
+            await fetchAccounts(0)
 
             setMessage('Account created successfully.')
             setMessageType('success')
@@ -298,6 +260,7 @@ function Accounts() {
                     onChange={(e) => {
                         setSearchType(e.target.value)
                         setSearchTerm('')
+                        setCurrentPage(0)
                     }}
                 >
                     <option value="accountNumber">Account Number</option>
@@ -315,11 +278,19 @@ function Accounts() {
                                 : 'Customer Name'
                     }...`}
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={(e) => {
+                        setSearchTerm(e.target.value)
+                        setCurrentPage(0)
+                    }}
                 />
 
                 {searchTerm && (
-                    <button onClick={() => setSearchTerm('')}>
+                    <button
+                        onClick={() => {
+                            setSearchTerm('')
+                            setCurrentPage(0)
+                        }}
+                    >
                         Clear
                     </button>
                 )}
@@ -338,8 +309,8 @@ function Accounts() {
                     </thead>
 
                     <tbody>
-                    {filteredAccounts.length > 0 ? (
-                        filteredAccounts.map((account) => (
+                    {accounts.length > 0 ? (
+                        accounts.map((account) => (
                             <tr key={account.id}>
                                 <td>{account.id}</td>
                                 <td>{account.accountNumber}</td>

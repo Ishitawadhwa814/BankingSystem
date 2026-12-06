@@ -15,53 +15,74 @@ function Transactions() {
 
     const pageSize = 10
 
-    const fetchTransactions = async (page = 0) => {
-        try {
-            setLoading(true)
+    useEffect(() => {
+        const controller = new AbortController()
 
-            const response = await fetch(
-                `http://localhost:8080/api/transactions?page=${page}&size=${pageSize}`
-            )
+        const fetchTransactions = async () => {
+            try {
 
-            if (!response.ok) {
-                throw new Error('Unable to fetch transactions')
+                const params = new URLSearchParams({
+                    page: currentPage,
+                    size: pageSize,
+                    search: searchTerm.trim(),
+                    status: statusFilter
+                })
+
+                const response = await fetch(
+                    `http://localhost:8080/api/transactions?${params}`,
+                    { signal: controller.signal }
+                )
+
+                if (!response.ok) {
+                    throw new Error('Unable to fetch transactions')
+                }
+
+                const data = await response.json()
+
+                setTransactions(data.content || [])
+                setCurrentPage(data.number ?? 0)
+                setTotalPages(data.totalPages ?? 0)
+                setTotalElements(data.totalElements ?? 0)
+                setError('')
+            } catch (err) {
+                if (err.name !== 'AbortError') {
+                    setError(err.message || 'Something went wrong')
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setLoading(false)
+                }
             }
-
-            const data = await response.json()
-
-            setTransactions(data.content || [])
-            setCurrentPage(data.number)
-            setTotalPages(data.totalPages)
-            setTotalElements(data.totalElements)
-            setError('')
-        } catch (err) {
-            setError(err.message || 'Something went wrong')
-        } finally {
-            setLoading(false)
         }
+
+        const timer = setTimeout(fetchTransactions, 300)
+
+        return () => {
+            clearTimeout(timer)
+            controller.abort()
+        }
+    }, [currentPage, searchTerm, statusFilter])
+
+    const handleSearchChange = (e) => {
+        setSearchTerm(e.target.value)
+        setCurrentPage(0)
     }
 
-    useEffect(() => {
-        fetchTransactions(0)
-    }, [])
+    const handleStatusChange = (e) => {
+        setStatusFilter(e.target.value)
+        setCurrentPage(0)
+    }
 
-    const filteredTransactions = transactions.filter((transaction) => {
-        const search = searchTerm.trim().toLowerCase()
+    const handleClear = () => {
+        setSearchTerm('')
+        setStatusFilter('ALL')
+        setCurrentPage(0)
+    }
 
-        const matchesSearch =
-            (transaction.transactionId || '').toLowerCase().includes(search) ||
-            (transaction.accountNumber || '').toLowerCase().includes(search) ||
-            (transaction.type || '').toLowerCase().includes(search) ||
-            (transaction.status || '').toLowerCase().includes(search)
+    if (loading && transactions.length === 0) {
+        return <p>Loading transactions...</p>
+    }
 
-        const matchesStatus =
-            statusFilter === 'ALL' ||
-            transaction.status?.toUpperCase() === statusFilter
-
-        return matchesSearch && matchesStatus
-    })
-
-    if (loading) return <p>Loading transactions...</p>
     if (error) return <p>{error}</p>
 
     return (
@@ -76,12 +97,12 @@ function Transactions() {
                     type="text"
                     placeholder="Search by transaction ID, account number or type..."
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={handleSearchChange}
                 />
 
                 <select
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
+                    onChange={handleStatusChange}
                 >
                     <option value="ALL">All Transactions</option>
                     <option value="SUCCESS">Successful</option>
@@ -89,12 +110,7 @@ function Transactions() {
                 </select>
 
                 {(searchTerm || statusFilter !== 'ALL') && (
-                    <button
-                        onClick={() => {
-                            setSearchTerm('')
-                            setStatusFilter('ALL')
-                        }}
-                    >
+                    <button onClick={handleClear}>
                         Clear
                     </button>
                 )}
@@ -114,8 +130,8 @@ function Transactions() {
                     </thead>
 
                     <tbody>
-                    {filteredTransactions.length > 0 ? (
-                        filteredTransactions.map((transaction) => (
+                    {transactions.length > 0 ? (
+                        transactions.map((transaction) => (
                             <tr key={transaction.transactionId}>
                                 <td>{transaction.transactionId}</td>
                                 <td>{transaction.accountNumber}</td>
@@ -133,13 +149,17 @@ function Transactions() {
                                         </span>
                                 </td>
                                 <td>
-                                    {transaction.time ? new Date(transaction.time).toLocaleString('en-IN') : 'N/A'}
+                                    {transaction.time
+                                        ? new Date(transaction.time).toLocaleString('en-IN')
+                                        : 'N/A'}
                                 </td>
                             </tr>
                         ))
                     ) : (
                         <tr>
-                            <td colSpan="6">No matching transactions found.</td>
+                            <td colSpan="6">
+                                No matching transactions found.
+                            </td>
                         </tr>
                     )}
                     </tbody>
@@ -148,7 +168,7 @@ function Transactions() {
 
             <div className="pagination">
                 <button
-                    onClick={() => fetchTransactions(currentPage - 1)}
+                    onClick={() => setCurrentPage(p => p - 1)}
                     disabled={currentPage === 0 || loading}
                 >
                     Previous
@@ -159,7 +179,7 @@ function Transactions() {
                 </span>
 
                 <button
-                    onClick={() => fetchTransactions(currentPage + 1)}
+                    onClick={() => setCurrentPage(p => p + 1)}
                     disabled={currentPage >= totalPages - 1 || loading}
                 >
                     Next
@@ -167,7 +187,7 @@ function Transactions() {
             </div>
 
             <p className="transaction-count">
-                Showing {filteredTransactions.length} of {totalElements} transactions
+                Showing {transactions.length} on this page of {totalElements} matching transactions
             </p>
         </div>
     )
