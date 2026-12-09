@@ -26,7 +26,7 @@ public class CustomerController {
     }
 
     @GetMapping
-    public Page<Customer> getAllCustomers(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20")int size, @RequestParam(defaultValue = "")String search, @RequestParam(defaultValue = "name")String searchTye){
+    public Page<Customer> getAllCustomers(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20")int size, @RequestParam(defaultValue = "")String search, @RequestParam(name = "searchType", defaultValue = "name")String searchTye){
         return customerService.getAllCustomers(page,size, search, searchTye);
     }
 }

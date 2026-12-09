@@ -3,10 +3,14 @@ package com.banking.system.controller;
 import com.banking.system.dto.*;
 import com.banking.system.exception.ResourceNotFoundException;
 import com.banking.system.service.CustomerService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Map;
 
 
 @RestController
@@ -17,6 +21,14 @@ public class AuthController {
     private static final String PENDING_PASSWORD_CUSTOMER_ID = "PENDING_PASSWORD_CUSTOMER_ID";
     private static final String CUSTOMER_ID = "CUSTOMER_ID";
     private final CustomerService customerService;
+
+    @Value("${app.admin.username}")
+    private String adminUsername;
+
+    @Value("${app.admin.password}")
+    private String adminPassword;
+
+    private static final String ADMIN_AUTHENTICATED = "ADMIN_AUTHENTICATED";
 
     public AuthController(CustomerService customerService){
         this.customerService = customerService;
@@ -69,6 +81,34 @@ public class AuthController {
 
         customerService.setTransactionPin(loggedInCustomerId,request.transactionPin());
         return "Transaction PIN set successfully";
+    }
+
+    @PostMapping("/admin-login")
+    public String loginAdmin(@RequestBody Map<String,String> request, HttpServletRequest httpRequest){
+
+        String username = request.get("username");
+        String password = request.get("password");
+
+        if(!adminUsername.equals(username) || !adminPassword.equals(password)){
+
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid admin username or password");
+        }
+
+        HttpSession oldSession = httpRequest.getSession(false);
+
+        if(oldSession!=null){
+            oldSession.invalidate();
+        }
+        HttpSession newSession = httpRequest.getSession(true);
+        newSession.setAttribute(ADMIN_AUTHENTICATED,true);
+
+        return "Admin login successful";
+    }
+
+    @PostMapping("/admin-logout")
+    public String logoutAdmin(HttpSession session){
+        session.invalidate();
+        return "Admin logged out successfully";
     }
 
     @PostMapping("/logout")

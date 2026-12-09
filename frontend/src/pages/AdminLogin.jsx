@@ -6,15 +6,33 @@ function AdminLogin({ onLogin }) {
     const [username, setUsername] = useState('')
     const [password, setPassword] = useState('')
     const [error, setError] = useState('')
+    const [loading, setLoading] = useState(false)
 
-    const handleLogin = (e) => {
+    const handleLogin = async (e) => {
         e.preventDefault()
+        setError('')
+        setLoading(true)
 
-        if (username === 'admin' && password === 'admin123') {
-            setError('')
+        try {
+            const response = await fetch('http://localhost:8080/api/auth/admin-login', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                credentials: 'include',
+                body: JSON.stringify({ username, password })
+            })
+
+            if (!response.ok) {
+                const message = await response.text()
+                throw new Error(message || 'Invalid username or password')
+            }
+
             onLogin()
-        } else {
-            setError('Invalid username or password')
+        } catch (err) {
+            setError(err.message || 'Unable to login. Please try again.')
+        } finally {
+            setLoading(false)
         }
     }
 
@@ -50,7 +68,9 @@ function AdminLogin({ onLogin }) {
 
                 {error && <div className="admin-login-error">{error}</div>}
 
-                <button type="submit">Login</button>
+                <button type="submit" disabled={loading}>
+                    {loading ? 'Logging in...' : 'Login'}
+                </button>
             </form>
         </div>
     )

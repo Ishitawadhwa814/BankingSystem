@@ -40,6 +40,7 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
     const [transactions, setTransactions] = useState([])
     const [historyLoading, setHistoryLoading] = useState(false)
     const [historyError, setHistoryError] = useState('')
+    const [transactionTypeFilter, setTransactionTypeFilter] = useState('ALL')
 
     const [receiverAccountNumber, setReceiverAccountNumber] = useState('')
     const [receiverAccount, setReceiverAccount] = useState(null)
@@ -173,6 +174,12 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
     const selectedAccount = accounts.find(
         account => String(account.id) === selectedAccountId
     )
+
+    const filteredTransactions = transactions.filter(transaction => {
+        if (transactionTypeFilter === 'ALL') return true
+
+        return transaction.type?.toUpperCase() === transactionTypeFilter
+    })
 
     const handleDeposit = async event => {
         event.preventDefault()
@@ -533,6 +540,7 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                     className={`customer-nav ${activePage === 'History' ? 'active' : ''}`}
                     onClick={() => {
                         setActivePage('History')
+                        setTransactionTypeFilter('ALL')
                         fetchTransactionHistory(selectedAccountId)
                     }}
                 >
@@ -964,6 +972,7 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                                 onChange={event => {
                                     const accountId = event.target.value
                                     setSelectedAccountId(accountId)
+                                    setTransactionTypeFilter('ALL')
                                     fetchTransactionHistory(accountId)
                                 }}
                             >
@@ -974,6 +983,23 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                                     </option>
                                 ))}
                             </select>
+                        </div>
+
+                        <div className="history-filter-buttons">
+                            {['ALL', 'DEPOSIT', 'WITHDRAWAL', 'TRANSFER'].map(type => (
+                                <button
+                                    key={type}
+                                    type="button"
+                                    className={`history-filter-button ${
+                                        transactionTypeFilter === type ? 'active' : ''
+                                    }`}
+                                    onClick={() => setTransactionTypeFilter(type)}
+                                >
+                                    {type === 'ALL'
+                                        ? 'All'
+                                        : type.charAt(0) + type.slice(1).toLowerCase()}
+                                </button>
+                            ))}
                         </div>
 
                         {historyLoading ? (
@@ -1000,36 +1026,42 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                                     </tr>
                                     </thead>
                                     <tbody>
-                                    {transactions.map((transaction, index) => (
-                                        <tr key={`${transaction.transactionId}-${index}`}>
-                                            <td className="transaction-id">{transaction.transactionId}</td>
-                                            <td>{transaction.type}</td>
-                                            <td className="transaction-amount">
-                                                {formatAmount(Number(transaction.amount))}
-                                            </td>
-                                            <td>
-                                                    <span className={
-                                                              transaction.debitOrCredit?.toUpperCase() === 'CREDIT'
-                                                                  ? 'transaction-credit'
-                                                                  : transaction.debitOrCredit?.toUpperCase() === 'DEBIT'
-                                                                      ? 'transaction-debit'
-                                                                      : ''
-                                                          }>
-                                                        {transaction.debitOrCredit || '-'}
-                                                    </span>
-                                            </td>
-                                            <td>
-                                                {transaction.time
-                                                    ? new Date(transaction.time).toLocaleString('en-IN')
-                                                    : '-'}
-                                            </td>
-                                            <td>
-                                                    <span className={`transaction-status ${transaction.status?.toLowerCase() || ''}`}>
-                                                        {transaction.status}
-                                                    </span>
-                                            </td>
+                                    {filteredTransactions.length > 0 ? (
+                                        filteredTransactions.map((transaction, index) => (
+                                            <tr key={`${transaction.transactionId}-${index}`}>
+                                                <td className="transaction-id">{transaction.transactionId}</td>
+                                                <td>{transaction.type}</td>
+                                                <td className="transaction-amount">
+                                                    {formatAmount(Number(transaction.amount))}
+                                                </td>
+                                                <td>
+                                                        <span className={
+                                                                  transaction.debitOrCredit?.toUpperCase() === 'CREDIT'
+                                                                      ? 'transaction-credit'
+                                                                      : transaction.debitOrCredit?.toUpperCase() === 'DEBIT'
+                                                                          ? 'transaction-debit'
+                                                                          : ''
+                                                              }>
+                                                            {transaction.debitOrCredit || '-'}
+                                                        </span>
+                                                </td>
+                                                <td>
+                                                    {transaction.time
+                                                        ? new Date(transaction.time).toLocaleString('en-IN')
+                                                        : '-'}
+                                                </td>
+                                                <td>
+                                                        <span className={`transaction-status ${transaction.status?.toLowerCase() || ''}`}>
+                                                            {transaction.status}
+                                                        </span>
+                                                </td>
+                                            </tr>
+                                        ))
+                                    ) : (
+                                        <tr>
+                                            <td colSpan="6">No matching transactions found.</td>
                                         </tr>
-                                    ))}
+                                    )}
                                     </tbody>
                                 </table>
                             </div>

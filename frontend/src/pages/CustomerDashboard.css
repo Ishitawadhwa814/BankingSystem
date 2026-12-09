@@ -668,3 +668,32 @@
 .customer-logout-button:hover {
     background: rgba(255, 255, 255, 0.12);
 }
+
+.history-filter-buttons {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 25px 0;
+}
+
+.history-filter-button {
+    padding: 10px 22px;
+    border: 1px solid #d5e3da;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #174b39;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.history-filter-button:hover {
+    background: #eaf3ed;
+}
+
+.history-filter-button.active {
+    background: #174b39;
+    color: #ffffff;
+    border-color: #174b39;
+}

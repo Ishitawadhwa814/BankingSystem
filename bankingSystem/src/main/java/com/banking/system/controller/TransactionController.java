@@ -127,10 +127,11 @@ public class TransactionController {
     }
 
     @GetMapping
-    public Page<TransactionDTO> getAllTransactions(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10")int size, @RequestParam(defaultValue ="")
-    String search, @RequestParam(defaultValue="ALL")String status){
+    public Page<TransactionDTO> getAllTransactions(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10")int size,
+                                                  @RequestParam(defaultValue = "ALL")String type, @RequestParam(defaultValue ="")
+                                                  String search, @RequestParam(defaultValue="ALL")String status){
 
-        return accountService.getAllTransactionHistory(page, size, search, status);
+        return accountService.getAllTransactionHistory(page, size, search, status, type);
     }
 }
 

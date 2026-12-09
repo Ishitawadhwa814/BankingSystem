@@ -1606,3 +1606,24 @@ button:focus-visible {
     min-width: 0;
   }
 }
+.status-toggle-button {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  background-color: #1b2858;
+  color: white;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  min-width: 95px;
+  transition: background-color 0.2s ease;
+}
+
+.status-toggle-button:hover {
+  background-color: #293d7a;
+}
+
+.status-toggle-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

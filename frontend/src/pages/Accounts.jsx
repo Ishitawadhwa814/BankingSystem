@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 
 function Accounts() {
@@ -14,9 +15,11 @@ function Accounts() {
     const [message, setMessage] = useState('')
     const [messageType, setMessageType] = useState('')
     const [saving, setSaving] = useState(false)
+    const [updatingAccountId, setUpdatingAccountId] = useState(null)
 
     const [searchTerm, setSearchTerm] = useState('')
     const [searchType, setSearchType] = useState('accountNumber')
+    const [statusFilter, setStatusFilter] = useState('ALL')
 
     const [currentPage, setCurrentPage] = useState(0)
     const [totalPages, setTotalPages] = useState(0)
@@ -26,20 +29,24 @@ function Accounts() {
 
     const fetchAccounts = async (page = currentPage) => {
         try {
-
             const params = new URLSearchParams({
                 page: String(page),
                 size: String(pageSize),
                 search: searchTerm.trim(),
-                searchType
+                searchType,
+                statusFilter
             })
 
             const response = await fetch(
-                `http://localhost:8080/api/accounts?${params.toString()}`
+                `http://localhost:8080/api/accounts?${params.toString()}`,
+                {
+                    credentials: 'include'
+                }
             )
 
             if (!response.ok) {
-                throw new Error('Unable to fetch accounts.')
+                const errorText = await response.text()
+                throw new Error(`Status: ${response.status} - ${errorText}`)
             }
 
             const data = await response.json()
@@ -59,7 +66,10 @@ function Accounts() {
 
     const fetchCustomers = async () => {
         const response = await fetch(
-            'http://localhost:8080/api/customers?page=0&size=1000'
+            'http://localhost:8080/api/customers?page=0&size=1000',
+            {
+                credentials: 'include'
+            }
         )
 
         if (!response.ok) {
@@ -76,7 +86,7 @@ function Accounts() {
         }, 300)
 
         return () => clearTimeout(timer)
-    }, [currentPage, searchTerm, searchType])
+    }, [currentPage, searchTerm, searchType, statusFilter])
 
     useEffect(() => {
         const loadCustomers = async () => {
@@ -129,13 +139,13 @@ function Accounts() {
             const response = await fetch(
                 `http://localhost:8080/api/accounts?customerId=${encodeURIComponent(customerId)}`,
                 {
-                    method: 'POST'
+                    method: 'POST',
+                    credentials: 'include'
                 }
             )
 
             if (!response.ok) {
                 const errorText = await response.text()
-
                 throw new Error(
                     errorText || `Unable to create account. Error: ${response.status}`
                 )
@@ -162,6 +172,53 @@ function Accounts() {
             setMessageType('error')
         } finally {
             setSaving(false)
+        }
+    }
+
+    const handleToggleStatus = async (account) => {
+        const newStatus =
+            account.status?.toUpperCase() === 'ACTIVE'
+                ? 'INACTIVE'
+                : 'ACTIVE'
+
+        setUpdatingAccountId(account.id)
+        setMessage('')
+        setMessageType('')
+
+        try {
+            const response = await fetch(
+                `http://localhost:8080/api/accounts/admin/${account.id}/status?status=${newStatus}`,
+                {
+                    method: 'PUT',
+                    credentials: 'include'
+                }
+            )
+
+            if (!response.ok) {
+                const errorText = await response.text()
+                throw new Error(errorText || 'Unable to update account status.')
+            }
+
+            const updatedAccount = await response.json()
+
+            if (statusFilter === 'ALL' || updatedAccount.status?.toUpperCase() === statusFilter) {
+                setAccounts((previousAccounts) =>
+                    previousAccounts.map((item) =>
+                        item.id === account.id ? updatedAccount : item
+                    )
+                )
+            } else {
+                await fetchAccounts(currentPage)
+            }
+
+            setMessage(`Account ${newStatus.toLowerCase()} successfully.`)
+            setMessageType('success')
+        } catch (err) {
+            console.error('Update account status error:', err)
+            setMessage(err.message || 'Unable to update account status.')
+            setMessageType('error')
+        } finally {
+            setUpdatingAccountId(null)
         }
     }
 
@@ -256,6 +313,18 @@ function Accounts() {
 
             <div className="customer-search">
                 <select
+                    value={statusFilter}
+                    onChange={(e) => {
+                        setStatusFilter(e.target.value)
+                        setCurrentPage(0)
+                    }}
+                >
+                    <option value="ALL">All Accounts</option>
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Inactive</option>
+                </select>
+
+                <select
                     value={searchType}
                     onChange={(e) => {
                         setSearchType(e.target.value)
@@ -265,7 +334,6 @@ function Accounts() {
                 >
                     <option value="accountNumber">Account Number</option>
                     <option value="id">Account ID</option>
-                    <option value="customerName">Customer Name</option>
                 </select>
 
                 <input
@@ -273,9 +341,7 @@ function Accounts() {
                     placeholder={`Search by ${
                         searchType === 'id'
                             ? 'Account ID'
-                            : searchType === 'accountNumber'
-                                ? 'Account Number'
-                                : 'Customer Name'
+                            : 'Account Number'
                     }...`}
                     value={searchTerm}
                     onChange={(e) => {
@@ -305,6 +371,7 @@ function Accounts() {
                         <th>Customer</th>
                         <th>Balance</th>
                         <th>Status</th>
+                        <th>Action</th>
                     </tr>
                     </thead>
 
@@ -327,11 +394,24 @@ function Accounts() {
                                             {account.status}
                                         </span>
                                 </td>
+                                <td>
+                                    <button
+                                        className="status-toggle-button"
+                                        onClick={() => handleToggleStatus(account)}
+                                        disabled={updatingAccountId === account.id}
+                                    >
+                                        {updatingAccountId === account.id
+                                            ? 'Updating...'
+                                            : account.status?.toUpperCase() === 'ACTIVE'
+                                                ? 'Deactivate'
+                                                : 'Activate'}
+                                    </button>
+                                </td>
                             </tr>
                         ))
                     ) : (
                         <tr>
-                            <td colSpan="5">
+                            <td colSpan="6">
                                 No matching accounts found.
                             </td>
                         </tr>

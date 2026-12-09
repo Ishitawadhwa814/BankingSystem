@@ -119,6 +119,7 @@ function Customers() {
             setShowForm(false)
             setSearchTerm('')
             setSearchType('name')
+            setCurrentPage(0)
 
             await fetchCustomers(0)
 
@@ -323,6 +324,7 @@ function Customers() {
                     onChange={(e) => {
                         setSearchType(e.target.value)
                         setSearchTerm('')
+                        setCurrentPage(0)
                     }}
                 >
                     <option value="name">Customer Name</option>
@@ -340,11 +342,19 @@ function Customers() {
                                 : 'Contact Number'
                     }...`}
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={(e) => {
+                        setSearchTerm(e.target.value)
+                        setCurrentPage(0)
+                    }}
                 />
 
                 {searchTerm && (
-                    <button onClick={() => setSearchTerm('')}>
+                    <button
+                        onClick={() => {
+                            setSearchTerm('')
+                            setCurrentPage(0)
+                        }}
+                    >
                         Clear
                     </button>
                 )}
@@ -359,7 +369,6 @@ function Customers() {
                         <th>Contact Number</th>
                     </tr>
                     </thead>
-
 
                     <tbody>
                     {customers.length > 0 ? (
@@ -378,7 +387,6 @@ function Customers() {
                         </tr>
                     )}
                     </tbody>
-
                 </table>
             </div>
 
@@ -391,8 +399,8 @@ function Customers() {
                 </button>
 
                 <span>
-        Page {totalPages === 0 ? 0 : currentPage + 1} of {totalPages}
-    </span>
+                    Page {totalPages === 0 ? 0 : currentPage + 1} of {totalPages}
+                </span>
 
                 <button
                     onClick={() => setCurrentPage(currentPage + 1)}

@@ -15,11 +15,20 @@ import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/accounts")
-@CrossOrigin(origins = "http://localhost:5173")
+@CrossOrigin(origins = "http://localhost:5173",allowCredentials = "true")
 public class AccountController{
 
     private static final String CUSTOMER_ID = "CUSTOMER_ID";
 
+    private static final String ADMIN_AUTHENTICATED = "ADMIN_AUTHENTICATED";
+
+    private void checkAdmin(HttpSession session){
+        Boolean isAdmin = (Boolean) session.getAttribute(ADMIN_AUTHENTICATED);
+
+        if(!Boolean.TRUE.equals(isAdmin)){
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Admin Login required");
+        }
+    }
     private final AccountService accountService;
 
     public AccountController(AccountService accountService){
@@ -35,14 +44,18 @@ public class AccountController{
         return customerId;
     }
     @PostMapping
-    public Account createAccount(@RequestParam Long customerId){
+    public Account createAccount(@RequestParam Long customerId, HttpSession session){
+
+        checkAdmin(session);
         return accountService.createAccount(customerId);
     }
 
     @GetMapping
-    public Page<Account> getAllAccounts(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10")int size, @RequestParam(defaultValue = "")String search, @RequestParam(defaultValue = "accountNumber")String searchType){
+    public Page<Account> getAllAccounts(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10")int size, @RequestParam(defaultValue = "")String search, @RequestParam(defaultValue = "accountNumber")String searchType,
+            @RequestParam(defaultValue="ALL") String statusFilter, HttpSession session){
 
-        return accountService.getAllAccounts(page,size,search,searchType);
+        checkAdmin(session);
+        return accountService.getAllAccounts(page,size,search,searchType,statusFilter);
     }
 
     @GetMapping("/customer/{customerId}")
@@ -66,4 +79,11 @@ public class AccountController{
         return new AccountVerificationDTO(account.getId(),account.getAccountNumber(),account.getStatus());
     }
 
-}
+       @PutMapping("/admin/{accountId}/status")
+        public Account updateAccountStatus(@PathVariable Long accountId, @RequestParam String status, HttpSession session){
+
+            checkAdmin(session);
+            return accountService.updateAccountStatus(accountId, status);
+        }
+    }
+

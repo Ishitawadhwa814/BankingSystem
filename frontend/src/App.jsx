@@ -35,14 +35,44 @@ function App() {
         setError('')
         setSuccess('')
 
+
         if (activePortal === 'Admin') {
-            if (username === 'admin' && password === 'admin123') {
+            try {
+                setLoading(true)
+
+                const response = await fetch(
+                    'http://localhost:8080/api/auth/admin-login',
+                    {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            username,
+                            password
+                        })
+                    }
+                )
+
+                const responseText = await response.text()
+
+                if (!response.ok) {
+                    throw new Error(responseText || 'Invalid admin username or password')
+                }
+
                 setAdminLoggedIn(true)
-            } else {
-                setError('Invalid username or password')
+                setError('')
+                setPassword('')
+            } catch (err) {
+                setError(err.message || 'Admin login failed')
+            } finally {
+                setLoading(false)
             }
+
             return
         }
+
 
         if (authStage === 'activation') {
             if (!accountNumber.trim()) {

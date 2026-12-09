@@ -504,22 +504,36 @@ public class AccountService {
 
     }
 
-    public Page<TransactionDTO> getAllTransactionHistory(int page, int size, String searchTerm, String statusFilter) {
+    public Page<TransactionDTO> getAllTransactionHistory(
+            int page, int size, String searchTerm, String statusFilter, String typeFilter) {
 
-        if(page<0 || size<=0){
+        if (page < 0 || size <= 0) {
             throw new IllegalArgumentException("Invalid page or page size");
         }
 
         Pageable pageable = PageRequest.of(page, size);
 
         String search = searchTerm == null ? "" : searchTerm.trim().toLowerCase();
-
         String status = statusFilter == null ? "ALL" : statusFilter.trim().toUpperCase();
+        String type = typeFilter == null ? "ALL" : typeFilter.trim().toUpperCase();
 
-        List<Transaction> allTransactions = transactionRepository.findAll(Sort.by(Sort.Direction.DESC, "timestamp"));
+        if (!status.equals("ALL") && !status.equals("SUCCESS") && !status.equals("FAILED")) {
+            throw new InvalidRequestException("Status filter must be ALL, SUCCESS or FAILED");
+        }
 
-        List<Transaction> filteredTransactions = allTransactions.stream().filter(transaction -> {
-                    String transactionId = transaction.getTransactionId() == null ? "" : transaction.getTransactionId().toLowerCase();
+        if (!type.equals("ALL") && !type.equals("DEPOSIT")
+                && !type.equals("WITHDRAWAL") && !type.equals("TRANSFER")) {
+            throw new InvalidRequestException("Invalid transaction type filter");
+        }
+
+        List<Transaction> allTransactions =
+                transactionRepository.findAll(Sort.by(Sort.Direction.DESC, "timestamp"));
+
+        List<Transaction> filteredTransactions = allTransactions.stream()
+                .filter(transaction -> {
+
+                    String transactionId = transaction.getTransactionId() == null
+                            ? "" : transaction.getTransactionId().toLowerCase();
 
                     String accountNumber = "";
 
@@ -529,20 +543,32 @@ public class AccountService {
                         accountNumber = transaction.getReceiverAccount().getAccountNumber();
                     }
 
-                    String type = transaction.getType() == null ? "" : transaction.getType().toLowerCase();
+                    String transactionType = transaction.getType() == null
+                            ? "" : transaction.getType().toUpperCase();
 
-                    String transactionStatus = transaction.getStatus() == null ? "" : transaction.getStatus().toUpperCase();
+                    String transactionStatus = transaction.getStatus() == null
+                            ? "" : transaction.getStatus().toUpperCase();
 
-                    boolean matchesSearch = search.isEmpty() || transactionId.contains(search) ||
-                            (accountNumber != null && accountNumber.toLowerCase().contains(search)) || type.contains(search) || transactionStatus.toLowerCase().contains(search);
+                    boolean matchesSearch = search.isEmpty()
+                            || transactionId.contains(search)
+                            || (accountNumber != null && accountNumber.toLowerCase().contains(search))
+                            || transactionType.toLowerCase().contains(search)
+                            || transactionStatus.toLowerCase().contains(search);
 
-                    boolean matchesStatus = status.equals("ALL") || transactionStatus.equals(status);
+                    boolean matchesStatus = status.equals("ALL")
+                            || transactionStatus.equals(status);
 
-                    return matchesSearch && matchesStatus;
+                    boolean matchesType = type.equals("ALL")
+                            || transactionType.equals(type);
+
+                    return matchesSearch && matchesStatus && matchesType;
                 })
                 .toList();
 
-        List<TransactionDTO> result = filteredTransactions.stream().skip((long) page * size).limit(size).map(transaction -> {
+        List<TransactionDTO> result = filteredTransactions.stream()
+                .skip((long) page * size)
+                .limit(size)
+                .map(transaction -> {
 
                     String accountNumber;
                     String debitOrCredit;
@@ -558,8 +584,14 @@ public class AccountService {
                         debitOrCredit = "UNKNOWN";
                     }
 
-                    return new TransactionDTO(transaction.getTransactionId(), accountNumber, transaction.getType(), transaction.getAmount(), transaction.getStatus(),
-                            transaction.getTimestamp(), debitOrCredit
+                    return new TransactionDTO(
+                            transaction.getTransactionId(),
+                            accountNumber,
+                            transaction.getType(),
+                            transaction.getAmount(),
+                            transaction.getStatus(),
+                            transaction.getTimestamp(),
+                            debitOrCredit
                     );
                 })
                 .toList();
@@ -567,46 +599,59 @@ public class AccountService {
         return new PageImpl<>(result, pageable, filteredTransactions.size());
     }
 
-
-    public Page<Account> getAllAccounts(int page, int size, String searchTerm, String searchType) {
+    public Page<Account> getAllAccounts(int page, int size, String searchTerm, String searchType, String statusFilter) {
 
         if (page < 0 || size <= 0) {
             throw new IllegalArgumentException("Invalid page or page size");
         }
 
         String search = searchTerm == null ? "" : searchTerm.trim().toLowerCase();
-
         String type = searchType == null ? "accountNumber" : searchType.trim();
+        String status = statusFilter == null ? "ALL" : statusFilter.trim().toUpperCase();
+
+        if (!status.equals("ALL") && !status.equals("ACTIVE") && !status.equals("INACTIVE")) {
+            throw new InvalidRequestException("Status filter must be ALL, ACTIVE or INACTIVE");
+        }
 
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
 
         Specification<Account> specification = (root, query, cb) -> {
 
-            if (search.isEmpty()) {
-                return cb.conjunction();
+            List<jakarta.persistence.criteria.Predicate> predicates = new ArrayList<>();
+
+            if (!search.isEmpty()) {
+
+                String pattern = "%" + search + "%";
+
+                switch (type) {
+
+                    case "id":
+                        try {
+                            Long accountId = Long.valueOf(search);
+                            predicates.add(cb.equal(root.get("id"), accountId));
+                        } catch (NumberFormatException e) {
+                            predicates.add(cb.disjunction());
+                        }
+                        break;
+
+                    case "accountNumber":
+                        predicates.add(cb.like(cb.lower(root.get("accountNumber")), pattern));
+                        break;
+
+                    default:
+                        break;
+                }
             }
 
-            String pattern = "%" + search + "%";
-
-            switch (type) {
-
-                case "id":
-                    return cb.like(root.get("id").as(String.class), pattern);
-
-                case "accountNumber":
-                    return cb.like(cb.lower(root.get("accountNumber")), pattern);
-
-                case "customerName":
-                    return cb.like(cb.lower(root.join("customer", JoinType.LEFT).get("name")), pattern);
-
-                default:
-                    return cb.conjunction();
+            if (!status.equals("ALL")) {
+                predicates.add(cb.equal(cb.upper(root.get("status")), status));
             }
+
+            return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
         };
 
         return accountRepository.findAll(specification, pageable);
     }
-
 
     public List<Account> getAccountsByCustomerId(Long customerId) {
         return accountRepository.findByCustomer_Id(customerId);
@@ -626,6 +671,22 @@ public class AccountService {
         return accountRepository.findByAccountNumber(accountNumber).orElseThrow(() -> new ResourceNotFoundException("Account not found"
         ));
     }
+
+    @Transactional
+    public Account updateAccountStatus(Long accountId, String status){
+
+        if(status == null || (!status.equalsIgnoreCase("ACTIVE") && !status.equalsIgnoreCase("INACTIVE"))){
+
+            throw new InvalidRequestException("Status must be ACTIVE or INACTIVE");
+        }
+
+        Account account = accountRepository.findById(accountId).orElseThrow(()-> new ResourceNotFoundException("Account not found"));
+
+        account.setStatus(status.toUpperCase());
+
+        return accountRepository.save(account);
+    }
 }
+
 
 
