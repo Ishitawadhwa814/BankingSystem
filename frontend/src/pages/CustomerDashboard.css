@@ -697,3 +697,109 @@
     color: #ffffff;
     border-color: #174b39;
 }
+
+.beneficiary-section {
+    padding: 35px;
+}
+
+.beneficiary-heading {
+    margin-bottom: 28px;
+}
+
+.beneficiary-heading h1 {
+    margin: 12px 0;
+    color: #173f32;
+}
+
+.beneficiary-heading p {
+    color: #718078;
+}
+
+.beneficiary-form {
+    max-width: 550px;
+    background: white;
+    padding: 30px;
+    border-radius: 14px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    margin-bottom: 30px;
+}
+
+.beneficiary-form label {
+    font-weight: 600;
+    color: #294b3d;
+}
+
+.beneficiary-form input,
+.beneficiary-form select {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #dce5df;
+    border-radius: 8px;
+    font-size: 15px;
+    box-sizing: border-box;
+}
+
+.beneficiary-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.beneficiary-card {
+    background: white;
+    border: 1px solid #e8ebe3;
+    border-radius: 12px;
+    padding: 22px;
+}
+
+.beneficiary-card h3 {
+    color: #214735;
+    margin: 0 0 12px;
+}
+
+.beneficiary-card p {
+    color: #718078;
+    font-size: 14px;
+}
+
+.beneficiary-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 18px;
+}
+
+.beneficiary-delete-button {
+    padding: 10px 16px;
+    border: none;
+    border-radius: 8px;
+    background: #fff0f0;
+    color: #b42318;
+    cursor: pointer;
+}
+
+.beneficiary-delete-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+@media (max-width: 850px) {
+    .beneficiary-list {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+    .beneficiary-section {
+        padding: 20px 0;
+    }
+}
+.beneficiary-transfer-title {
+    font-size: 22px;
+    font-weight: 600;
+    color: #173f32;
+    margin: 12px 0;
+}

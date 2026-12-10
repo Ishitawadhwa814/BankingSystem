@@ -1,6 +1,14 @@
-
 import { useEffect, useState, useRef } from 'react'
 import './CustomerDashboard.css'
+
+const validPages = [
+    'Overview',
+    'Deposit',
+    'Withdraw',
+    'Transfer',
+    'Beneficiaries',
+    'History'
+]
 
 const getApiErrorMessage = async (response, fallbackMessage) => {
     const responseText = await response.text()
@@ -16,10 +24,22 @@ const getApiErrorMessage = async (response, fallbackMessage) => {
 }
 
 function CustomerDashboard({ customerId, customerName, onLogout }) {
+    const pageStorageKey = `banking-active-page-${customerId}`
+
     const [accounts, setAccounts] = useState([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
-    const [activePage, setActivePage] = useState('Overview')
+
+    const [activePage, setActivePage] = useState(() => {
+        const savedPage = sessionStorage.getItem(pageStorageKey)
+        return validPages.includes(savedPage) ? savedPage : 'Overview'
+    })
+
+    const activePageRef = useRef(activePage)
+    activePageRef.current = activePage
+
+    const dashboardUrlRef = useRef(window.location.href)
+
     const [selectedAccountId, setSelectedAccountId] = useState('')
 
     const [depositAmount, setDepositAmount] = useState('')
@@ -52,6 +72,23 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
     const [transferError, setTransferError] = useState('')
     const [transferSuccess, setTransferSuccess] = useState('')
 
+    const [beneficiaries, setBeneficiaries] = useState([])
+    const [beneficiaryLoading, setBeneficiaryLoading] = useState(false)
+    const [beneficiaryError, setBeneficiaryError] = useState('')
+    const [beneficiarySuccess, setBeneficiarySuccess] = useState('')
+    const [newBeneficiaryAccountNumber, setNewBeneficiaryAccountNumber] = useState('')
+    const [addingBeneficiary, setAddingBeneficiary] = useState(false)
+    const [deletingBeneficiaryId, setDeletingBeneficiaryId] = useState(null)
+
+    const [selectedBeneficiary, setSelectedBeneficiary] = useState(null)
+    const [beneficiarySenderId, setBeneficiarySenderId] = useState('')
+    const [beneficiaryTransferAmount, setBeneficiaryTransferAmount] = useState('')
+    const [beneficiaryTransferPin, setBeneficiaryTransferPin] = useState('')
+    const [showBeneficiaryTransferPin, setShowBeneficiaryTransferPin] = useState(false)
+    const [beneficiaryTransferring, setBeneficiaryTransferring] = useState(false)
+    const [beneficiaryTransferError, setBeneficiaryTransferError] = useState('')
+    const [beneficiaryTransferSuccess, setBeneficiaryTransferSuccess] = useState('')
+
     const clearTransactionPins = () => {
         setDepositPin('')
         setWithdrawalPin('')
@@ -64,6 +101,87 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
     useEffect(() => {
         clearTransactionPins()
     }, [activePage])
+
+    useEffect(() => {
+        const currentState = window.history.state || {}
+
+        if (!currentState.bankingDashboardPage && !currentState.bankingDashboardGuard) {
+            window.history.replaceState(
+                { ...currentState, bankingDashboardGuard: true },
+                '',
+                window.location.href
+            )
+        }
+
+        if (!window.history.state?.bankingDashboardPage) {
+            window.history.pushState(
+                {
+                    bankingDashboardPage: true,
+                    page: activePageRef.current
+                },
+                '',
+                dashboardUrlRef.current
+            )
+        } else {
+            window.history.replaceState(
+                {
+                    ...window.history.state,
+                    bankingDashboardPage: true,
+                    page: activePageRef.current
+                },
+                '',
+                dashboardUrlRef.current
+            )
+        }
+
+        const handlePopState = event => {
+            if (
+                event.state?.bankingDashboardPage &&
+                validPages.includes(event.state.page)
+            ) {
+                activePageRef.current = event.state.page
+                setActivePage(event.state.page)
+                sessionStorage.setItem(pageStorageKey, event.state.page)
+            } else {
+                const currentPage = activePageRef.current
+
+                window.history.pushState(
+                    {
+                        bankingDashboardPage: true,
+                        page: currentPage
+                    },
+                    '',
+                    dashboardUrlRef.current
+                )
+            }
+        }
+
+        window.addEventListener('popstate', handlePopState)
+
+        return () => {
+            window.removeEventListener('popstate', handlePopState)
+        }
+    }, [pageStorageKey])
+
+    const navigateToPage = page => {
+        if (!validPages.includes(page) || page === activePageRef.current) {
+            return
+        }
+
+        activePageRef.current = page
+
+        window.history.pushState(
+            {
+                bankingDashboardPage: true,
+                page
+            },
+            '',
+            dashboardUrlRef.current
+        )
+
+        sessionStorage.setItem(pageStorageKey, page)
+        setActivePage(page)
+    }
 
     const fetchAccounts = async () => {
         try {
@@ -148,6 +266,31 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
             setHistoryError(error.message)
         } finally {
             setHistoryLoading(false)
+        }
+    }
+
+    const fetchBeneficiaries = async () => {
+        setBeneficiaryLoading(true)
+        setBeneficiaryError('')
+
+        try {
+            const response = await fetch(
+                'http://localhost:8080/api/beneficiaries',
+                { credentials: 'include' }
+            )
+
+            if (!response.ok) {
+                throw new Error(
+                    await getApiErrorMessage(response, 'Unable to load beneficiaries.')
+                )
+            }
+
+            const data = await response.json()
+            setBeneficiaries(Array.isArray(data) ? data : [])
+        } catch (error) {
+            setBeneficiaryError(error.message)
+        } finally {
+            setBeneficiaryLoading(false)
         }
     }
 
@@ -466,6 +609,194 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
         }
     }
 
+    const handleAddBeneficiary = async event => {
+        event.preventDefault()
+        setBeneficiaryError('')
+        setBeneficiarySuccess('')
+
+        const accountNumber = newBeneficiaryAccountNumber.trim()
+
+        if (!accountNumber) {
+            setBeneficiaryError('Please enter an account number.')
+            return
+        }
+
+        setAddingBeneficiary(true)
+
+        try {
+            const response = await fetch(
+                'http://localhost:8080/api/beneficiaries',
+                {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ accountNumber })
+                }
+            )
+
+            if (!response.ok) {
+                throw new Error(
+                    await getApiErrorMessage(response, 'Unable to add beneficiary.')
+                )
+            }
+
+            setNewBeneficiaryAccountNumber('')
+            setBeneficiarySuccess('Beneficiary added successfully.')
+            await fetchBeneficiaries()
+        } catch (error) {
+            setBeneficiaryError(error.message)
+        } finally {
+            setAddingBeneficiary(false)
+        }
+    }
+
+    const handleDeleteBeneficiary = async beneficiaryId => {
+        if (!window.confirm('Are you sure you want to delete this beneficiary?')) {
+            return
+        }
+
+        setBeneficiaryError('')
+        setBeneficiarySuccess('')
+        setDeletingBeneficiaryId(beneficiaryId)
+
+        try {
+            const response = await fetch(
+                `http://localhost:8080/api/beneficiaries/${beneficiaryId}`,
+                {
+                    method: 'DELETE',
+                    credentials: 'include'
+                }
+            )
+
+            if (!response.ok) {
+                throw new Error(
+                    await getApiErrorMessage(response, 'Unable to delete beneficiary.')
+                )
+            }
+
+            if (String(selectedBeneficiary?.id) === String(beneficiaryId)) {
+                setSelectedBeneficiary(null)
+                setBeneficiaryTransferAmount('')
+                setBeneficiaryTransferPin('')
+                setShowBeneficiaryTransferPin(false)
+            }
+
+            setBeneficiarySuccess('Beneficiary deleted successfully.')
+            await fetchBeneficiaries()
+        } catch (error) {
+            setBeneficiaryError(error.message)
+        } finally {
+            setDeletingBeneficiaryId(null)
+        }
+    }
+
+    const handleSelectBeneficiary = beneficiary => {
+        setSelectedBeneficiary(beneficiary)
+        setBeneficiaryTransferAmount('')
+        setBeneficiaryTransferPin('')
+        setShowBeneficiaryTransferPin(false)
+        setBeneficiaryTransferError('')
+        setBeneficiaryTransferSuccess('')
+
+        const activeSender = accounts.find(
+            account =>
+                String(account.id) === beneficiarySenderId &&
+                account.status?.toUpperCase() === 'ACTIVE'
+        )
+
+        if (!activeSender) {
+            const firstActive = accounts.find(
+                account => account.status?.toUpperCase() === 'ACTIVE'
+            )
+
+            setBeneficiarySenderId(firstActive ? String(firstActive.id) : '')
+        }
+    }
+
+    const handleBeneficiaryTransfer = async event => {
+        event.preventDefault()
+        setBeneficiaryTransferError('')
+        setBeneficiaryTransferSuccess('')
+
+        const amount = Number(beneficiaryTransferAmount)
+
+        const senderAccount = accounts.find(
+            account => String(account.id) === beneficiarySenderId
+        )
+
+        if (!selectedBeneficiary) {
+            setBeneficiaryTransferError('Please select a beneficiary.')
+            return
+        }
+
+        if (!senderAccount) {
+            setBeneficiaryTransferError('Please select a sender account.')
+            return
+        }
+
+        if (senderAccount.status?.toUpperCase() !== 'ACTIVE') {
+            setBeneficiaryTransferError('Sender account is not active.')
+            return
+        }
+
+        if (!Number.isFinite(amount) || amount <= 0) {
+            setBeneficiaryTransferError('Please enter a valid amount greater than zero.')
+            return
+        }
+
+        if (!showBeneficiaryTransferPin) {
+            setShowBeneficiaryTransferPin(true)
+            return
+        }
+
+        if (!/^\d{6}$/.test(beneficiaryTransferPin)) {
+            setBeneficiaryTransferError('Please enter your 6-digit transaction PIN.')
+            return
+        }
+
+        setBeneficiaryTransferring(true)
+
+        try {
+            const response = await fetch(
+                'http://localhost:8080/api/beneficiaries/transfer',
+                {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        transactionId: `TR-${crypto.randomUUID()}`,
+                        senderId: Number(senderAccount.id),
+                        beneficiaryId: Number(selectedBeneficiary.id),
+                        amount,
+                        transactionPin: beneficiaryTransferPin
+                    })
+                }
+            )
+
+            if (!response.ok) {
+                throw new Error(
+                    await getApiErrorMessage(response, 'Transfer failed. Please try again.')
+                )
+            }
+
+            setBeneficiaryTransferSuccess(
+                `Successfully transferred ${formatAmount(amount)} to ${selectedBeneficiary.accountHolderName}.`
+            )
+
+            setBeneficiaryTransferAmount('')
+            setBeneficiaryTransferPin('')
+            setShowBeneficiaryTransferPin(false)
+
+            await fetchAccounts()
+            await fetchBeneficiaries()
+        } catch (error) {
+            setBeneficiaryTransferError(error.message)
+        } finally {
+            setBeneficiaryTransferring(false)
+            setBeneficiaryTransferPin('')
+        }
+    }
+
     if (loading) {
         return <div className="customer-loading">Loading your accounts...</div>
     }
@@ -478,7 +809,7 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
         <div className="customer-layout">
             <aside className="customer-sidebar">
                 <div className="customer-brand">
-                    <div className="brand-icon">N</div>
+                    <div className="brand-icon">B</div>
                     <div>
                         <h2>BANK</h2>
                         <span>PERSONAL BANKING</span>
@@ -490,7 +821,7 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                 <button
                     type="button"
                     className={`customer-nav ${activePage === 'Overview' ? 'active' : ''}`}
-                    onClick={() => setActivePage('Overview')}
+                    onClick={() => navigateToPage('Overview')}
                 >
                     <span>⌂</span>
                     Overview
@@ -500,7 +831,7 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                     type="button"
                     className={`customer-nav ${activePage === 'Deposit' ? 'active' : ''}`}
                     onClick={() => {
-                        setActivePage('Deposit')
+                        navigateToPage('Deposit')
                         setSuccessMessage('')
                         setDepositError('')
                     }}
@@ -513,7 +844,7 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                     type="button"
                     className={`customer-nav ${activePage === 'Withdraw' ? 'active' : ''}`}
                     onClick={() => {
-                        setActivePage('Withdraw')
+                        navigateToPage('Withdraw')
                         setWithdrawalSuccess('')
                         setWithdrawalError('')
                     }}
@@ -526,7 +857,7 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                     type="button"
                     className={`customer-nav ${activePage === 'Transfer' ? 'active' : ''}`}
                     onClick={() => {
-                        setActivePage('Transfer')
+                        navigateToPage('Transfer')
                         setTransferError('')
                         setTransferSuccess('')
                     }}
@@ -537,9 +868,24 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
 
                 <button
                     type="button"
+                    className={`customer-nav ${activePage === 'Beneficiaries' ? 'active' : ''}`}
+                    onClick={() => {
+                        navigateToPage('Beneficiaries')
+                        setBeneficiaryError('')
+                        setBeneficiarySuccess('')
+                        setSelectedBeneficiary(null)
+                        fetchBeneficiaries()
+                    }}
+                >
+                    <span>♙</span>
+                    Beneficiaries
+                </button>
+
+                <button
+                    type="button"
                     className={`customer-nav ${activePage === 'History' ? 'active' : ''}`}
                     onClick={() => {
-                        setActivePage('History')
+                        navigateToPage('History')
                         setTransactionTypeFilter('ALL')
                         fetchTransactionHistory(selectedAccountId)
                     }}
@@ -551,7 +897,10 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                 <div className="customer-sidebar-footer">
                     <button
                         type="button"
-                        onClick={onLogout}
+                        onClick={() => {
+                            sessionStorage.removeItem(pageStorageKey)
+                            onLogout()
+                        }}
                         className="customer-logout-button"
                     >
                         <span>↪</span>
@@ -953,6 +1302,226 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                                         : 'Continue'}
                             </button>
                         </form>
+                    </section>
+                )}
+
+                {activePage === 'Beneficiaries' && (
+                    <section className="beneficiary-section">
+                        <div className="beneficiary-heading">
+                            <span className="welcome-tag">MANAGE YOUR PAYEES</span>
+                            <h1>Beneficiaries</h1>
+                            <p>Add and manage saved accounts for easier money transfers.</p>
+                        </div>
+
+                        <form className="beneficiary-form" onSubmit={handleAddBeneficiary}>
+                            <label htmlFor="beneficiary-account-number">
+                                Beneficiary Account Number
+                            </label>
+
+                            <input
+                                id="beneficiary-account-number"
+                                type="text"
+                                placeholder="Enter account number"
+                                value={newBeneficiaryAccountNumber}
+                                onChange={event => setNewBeneficiaryAccountNumber(event.target.value)}
+                                required
+                            />
+
+                            {beneficiarySuccess && (
+                                <div className="deposit-success">{beneficiarySuccess}</div>
+                            )}
+
+                            {beneficiaryError && (
+                                <div className="deposit-error">{beneficiaryError}</div>
+                            )}
+
+                            <button
+                                type="submit"
+                                className="deposit-submit"
+                                disabled={addingBeneficiary || !newBeneficiaryAccountNumber.trim()}
+                            >
+                                {addingBeneficiary ? 'Adding...' : 'Add Beneficiary'}
+                            </button>
+                        </form>
+
+                        <div className="section-heading">
+                            <div>
+                                <h2>Saved Beneficiaries</h2>
+                                <p>Your saved beneficiary accounts.</p>
+                            </div>
+                            <span className="account-count">
+                                {beneficiaries.length} Beneficiaries
+                            </span>
+                        </div>
+
+                        {beneficiaryLoading ? (
+                            <div className="history-message">Loading beneficiaries...</div>
+                        ) : beneficiaries.length === 0 ? (
+                            <div className="history-empty">
+                                <div className="history-empty-icon">♙</div>
+                                <h3>No beneficiaries found</h3>
+                                <p>Add an account number above to save your first beneficiary.</p>
+                            </div>
+                        ) : (
+                            <div className="beneficiary-list">
+                                {beneficiaries.map(beneficiary => (
+                                    <div className="beneficiary-card" key={beneficiary.id}>
+                                        <h3>{beneficiary.accountHolderName}</h3>
+                                        <p>
+                                            Account Number: {beneficiary.accountNumber}
+                                        </p>
+                                        <p>
+                                            Status: <span className="status-active">{beneficiary.status}</span>
+                                        </p>
+
+                                        <div className="beneficiary-actions">
+                                            <button
+                                                type="button"
+                                                className="verify-account-button"
+                                                onClick={() => handleSelectBeneficiary(beneficiary)}
+                                            >
+                                                Transfer Money
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                className="beneficiary-delete-button"
+                                                onClick={() => handleDeleteBeneficiary(beneficiary.id)}
+                                                disabled={deletingBeneficiaryId === beneficiary.id}
+                                            >
+                                                {deletingBeneficiaryId === beneficiary.id
+                                                    ? 'Deleting...'
+                                                    : 'Delete'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {selectedBeneficiary && (
+                            <div style={{ marginTop: '35px' }}>
+                                <div className="deposit-heading">
+                                    <h2 className="beneficiary-transfer-title">
+                                        Transfer to {selectedBeneficiary.accountHolderName}
+                                    </h2>
+                                    <p>
+                                        Beneficiary Account: {selectedBeneficiary.accountNumber}
+                                    </p>
+                                </div>
+
+                                <form
+                                    className="deposit-form"
+                                    onSubmit={handleBeneficiaryTransfer}
+                                >
+                                    <label htmlFor="beneficiary-sender">
+                                        Select Sender Account
+                                    </label>
+
+                                    <select
+                                        id="beneficiary-sender"
+                                        value={beneficiarySenderId}
+                                        onChange={event => {
+                                            setBeneficiarySenderId(event.target.value)
+                                            setBeneficiaryTransferPin('')
+                                            setShowBeneficiaryTransferPin(false)
+                                            setBeneficiaryTransferError('')
+                                            setBeneficiaryTransferSuccess('')
+                                        }}
+                                        required
+                                    >
+                                        <option value="">Choose your account</option>
+                                        {accounts.map(account => (
+                                            <option
+                                                key={account.id}
+                                                value={account.id}
+                                                disabled={account.status?.toUpperCase() !== 'ACTIVE'}
+                                            >
+                                                {account.accountNumber} - {formatAmount(Number(account.balance))}
+                                            </option>
+                                        ))}
+                                    </select>
+
+                                    <label htmlFor="beneficiary-transfer-amount">
+                                        Transfer Amount (₹)
+                                    </label>
+
+                                    <input
+                                        id="beneficiary-transfer-amount"
+                                        type="number"
+                                        min="0.01"
+                                        step="0.01"
+                                        placeholder="Enter amount"
+                                        value={beneficiaryTransferAmount}
+                                        onChange={event => setBeneficiaryTransferAmount(event.target.value)}
+                                        required
+                                    />
+
+                                    {showBeneficiaryTransferPin && (
+                                        <>
+                                            <label htmlFor="beneficiary-transfer-pin">
+                                                Transaction PIN
+                                            </label>
+
+                                            <input
+                                                id="beneficiary-transfer-pin"
+                                                type="password"
+                                                inputMode="numeric"
+                                                maxLength={6}
+                                                pattern="[0-9]{6}"
+                                                placeholder="Enter your 6-digit PIN"
+                                                value={beneficiaryTransferPin}
+                                                onChange={event => setBeneficiaryTransferPin(event.target.value.replace(/\D/g, ''))}
+                                                required
+                                            />
+                                        </>
+                                    )}
+
+                                    {beneficiaryTransferSuccess && (
+                                        <div className="deposit-success">
+                                            {beneficiaryTransferSuccess}
+                                        </div>
+                                    )}
+
+                                    {beneficiaryTransferError && (
+                                        <div className="deposit-error">
+                                            {beneficiaryTransferError}
+                                        </div>
+                                    )}
+
+                                    <button
+                                        type="submit"
+                                        className="deposit-submit"
+                                        disabled={
+                                            beneficiaryTransferring ||
+                                            !beneficiarySenderId ||
+                                            !accounts.some(account => account.status?.toUpperCase() === 'ACTIVE')
+                                        }
+                                    >
+                                        {beneficiaryTransferring
+                                            ? 'Processing Transfer...'
+                                            : showBeneficiaryTransferPin
+                                                ? 'Confirm Transfer'
+                                                : 'Continue'}
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        className="verify-account-button"
+                                        onClick={() => {
+                                            setSelectedBeneficiary(null)
+                                            setBeneficiaryTransferAmount('')
+                                            setBeneficiaryTransferPin('')
+                                            setShowBeneficiaryTransferPin(false)
+                                            setBeneficiaryTransferError('')
+                                            setBeneficiaryTransferSuccess('')
+                                        }}
+                                    >
+                                        Cancel
+                                    </button>
+                                </form>
+                            </div>
+                        )}
                     </section>
                 )}
 
