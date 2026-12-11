@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from 'react'
 
 function Dashboard() {
@@ -25,7 +24,10 @@ function Dashboard() {
 
         try {
             const response = await fetch(
-                'http://localhost:8080/api/dashboard/stats'
+                'http://localhost:8080/api/dashboard/stats',
+                {
+                    credentials: 'include'
+                }
             )
 
             if (!response.ok) {
@@ -101,7 +103,6 @@ function Dashboard() {
 
     return (
         <div className="dashboard-page">
-
             <div className="dashboard-heading">
                 <div className="page-heading">
                     <h1>Dashboard</h1>
@@ -130,14 +131,12 @@ function Dashboard() {
                         key={card.title}
                     >
                         <h3>{card.title}</h3>
-
                         <h1>
                             {card.value.toLocaleString('en-IN')}
                         </h1>
                     </div>
                 ))}
             </div>
-
         </div>
     )
 }

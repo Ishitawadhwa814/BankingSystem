@@ -10,6 +10,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+
+import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
+
 import java.util.Map;
 
 
@@ -117,5 +121,38 @@ public class AuthController {
 
         return "Logged out successfully";
     }
+
+
+    @GetMapping("/session")
+    public Map<String, Object> checkSession(HttpServletRequest request) {
+
+        HttpSession session = request.getSession(false);
+
+        if (session == null) {
+            return Map.of("authenticated", false);
+        }
+
+        if (Boolean.TRUE.equals(session.getAttribute(ADMIN_AUTHENTICATED))) {
+            return Map.of(
+                    "authenticated", true,
+                    "role", "ADMIN"
+            );
+        }
+
+        Object customerId = session.getAttribute(CUSTOMER_ID);
+
+        if (customerId instanceof Long id) {
+            CustomerLoginDTO customer = customerService.getCustomerLoginDetailsById(id);
+
+            return Map.of(
+                    "authenticated", true,
+                    "role", "CUSTOMER",
+                    "customer", customer
+            );
+        }
+
+        return Map.of("authenticated", false);
+    }
+
 
 }

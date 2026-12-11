@@ -61,6 +61,8 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
     const [historyLoading, setHistoryLoading] = useState(false)
     const [historyError, setHistoryError] = useState('')
     const [transactionTypeFilter, setTransactionTypeFilter] = useState('ALL')
+    const [currentHistoryPage, setCurrentHistoryPage] = useState(0)
+    const transactionsPerPage = 5
 
     const [receiverAccountNumber, setReceiverAccountNumber] = useState('')
     const [receiverAccount, setReceiverAccount] = useState(null)
@@ -323,6 +325,15 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
 
         return transaction.type?.toUpperCase() === transactionTypeFilter
     })
+
+    const totalHistoryPages = Math.ceil(
+        filteredTransactions.length / transactionsPerPage
+    )
+
+    const paginatedTransactions = filteredTransactions.slice(
+        currentHistoryPage * transactionsPerPage,
+        (currentHistoryPage + 1) * transactionsPerPage
+    )
 
     const handleDeposit = async event => {
         event.preventDefault()
@@ -887,6 +898,7 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                     onClick={() => {
                         navigateToPage('History')
                         setTransactionTypeFilter('ALL')
+                        setCurrentHistoryPage(0)
                         fetchTransactionHistory(selectedAccountId)
                     }}
                 >
@@ -1542,6 +1554,7 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                                     const accountId = event.target.value
                                     setSelectedAccountId(accountId)
                                     setTransactionTypeFilter('ALL')
+                                    setCurrentHistoryPage(0)
                                     fetchTransactionHistory(accountId)
                                 }}
                             >
@@ -1562,7 +1575,10 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                                     className={`history-filter-button ${
                                         transactionTypeFilter === type ? 'active' : ''
                                     }`}
-                                    onClick={() => setTransactionTypeFilter(type)}
+                                    onClick={() => {
+                                        setTransactionTypeFilter(type)
+                                        setCurrentHistoryPage(0)
+                                    }}
                                 >
                                     {type === 'ALL'
                                         ? 'All'
@@ -1582,28 +1598,29 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                                 <p>Your transaction history will appear here.</p>
                             </div>
                         ) : (
-                            <div className="transaction-table-wrapper">
-                                <table className="transaction-table">
-                                    <thead>
-                                    <tr>
-                                        <th>Transaction ID</th>
-                                        <th>Type</th>
-                                        <th>Amount</th>
-                                        <th>Direction</th>
-                                        <th>Date & Time</th>
-                                        <th>Status</th>
-                                    </tr>
-                                    </thead>
-                                    <tbody>
-                                    {filteredTransactions.length > 0 ? (
-                                        filteredTransactions.map((transaction, index) => (
-                                            <tr key={`${transaction.transactionId}-${index}`}>
-                                                <td className="transaction-id">{transaction.transactionId}</td>
-                                                <td>{transaction.type}</td>
-                                                <td className="transaction-amount">
-                                                    {formatAmount(Number(transaction.amount))}
-                                                </td>
-                                                <td>
+                            <>
+                                <div className="transaction-table-wrapper">
+                                    <table className="transaction-table">
+                                        <thead>
+                                        <tr>
+                                            <th>Transaction ID</th>
+                                            <th>Type</th>
+                                            <th>Amount</th>
+                                            <th>Direction</th>
+                                            <th>Date & Time</th>
+                                            <th>Status</th>
+                                        </tr>
+                                        </thead>
+                                        <tbody>
+                                        {filteredTransactions.length > 0 ? (
+                                            paginatedTransactions.map((transaction, index) => (
+                                                <tr key={`${transaction.transactionId}-${index}`}>
+                                                    <td className="transaction-id">{transaction.transactionId}</td>
+                                                    <td>{transaction.type}</td>
+                                                    <td className="transaction-amount">
+                                                        {formatAmount(Number(transaction.amount))}
+                                                    </td>
+                                                    <td>
                                                         <span className={
                                                                   transaction.debitOrCredit?.toUpperCase() === 'CREDIT'
                                                                       ? 'transaction-credit'
@@ -1613,27 +1630,62 @@ function CustomerDashboard({ customerId, customerName, onLogout }) {
                                                               }>
                                                             {transaction.debitOrCredit || '-'}
                                                         </span>
-                                                </td>
-                                                <td>
-                                                    {transaction.time
-                                                        ? new Date(transaction.time).toLocaleString('en-IN')
-                                                        : '-'}
-                                                </td>
-                                                <td>
+                                                    </td>
+                                                    <td>
+                                                        {transaction.time
+                                                            ? new Date(transaction.time).toLocaleString('en-IN')
+                                                            : '-'}
+                                                    </td>
+                                                    <td>
                                                         <span className={`transaction-status ${transaction.status?.toLowerCase() || ''}`}>
                                                             {transaction.status}
                                                         </span>
-                                                </td>
+                                                    </td>
+                                                </tr>
+                                            ))
+                                        ) : (
+                                            <tr>
+                                                <td colSpan="6">No matching transactions found.</td>
                                             </tr>
-                                        ))
-                                    ) : (
-                                        <tr>
-                                            <td colSpan="6">No matching transactions found.</td>
-                                        </tr>
-                                    )}
-                                    </tbody>
-                                </table>
-                            </div>
+                                        )}
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                {filteredTransactions.length > 0 && (
+                                    <div className="history-pagination">
+                                    <span className="history-pagination-info">
+                                        Showing {currentHistoryPage * transactionsPerPage + 1}–
+                                        {Math.min(
+                                            (currentHistoryPage + 1) * transactionsPerPage,
+                                            filteredTransactions.length
+                                        )} of {filteredTransactions.length} transactions
+                                    </span>
+
+                                        <div className="history-pagination-buttons">
+                                            <button
+                                                type="button"
+                                                onClick={() => setCurrentHistoryPage(prev => Math.max(0, prev - 1))}
+                                                disabled={currentHistoryPage === 0}
+                                            >
+                                                Previous
+                                            </button>
+
+                                            <span>
+                                            Page {currentHistoryPage + 1} of {totalHistoryPages}
+                                        </span>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => setCurrentHistoryPage(prev => Math.min(totalHistoryPages - 1, prev + 1))}
+                                                disabled={currentHistoryPage >= totalHistoryPages - 1}
+                                            >
+                                                Next
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </>
                         )}
                     </section>
                 )}

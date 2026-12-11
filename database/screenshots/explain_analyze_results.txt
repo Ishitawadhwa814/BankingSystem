@@ -1,0 +1,128 @@
+EXPLAIN ANALYZE RESULTS
+======================
+
+QUERY 1: TOP 10 ACCOUNTS BY TRANSACTION VOLUME
+----------------------------------------------
+
+EXECUTION PLAN
+
+Limit  (cost=70.83..70.85 rows=10 width=65) (actual time=0.587..0.589 rows=6.00 loops=1)
+  Buffers: shared hit=5
+  ->  Sort  (cost=70.83..71.17 rows=138 width=65) (actual time=0.586..0.588 rows=6.00 loops=1)
+        Sort Key: (count(DISTINCT t.id)) DESC
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=5
+        ->  GroupAggregate  (cost=64.40..67.85 rows=138 width=65) (actual time=0.560..0.583 rows=6.00 loops=1)
+              Group Key: a.account_number, c.name
+              Buffers: shared hit=5
+              ->  Sort  (cost=64.40..64.74 rows=138 width=37) (actual time=0.551..0.556 rows=127.00 loops=1)
+                    Sort Key: a.account_number, c.name, t.id
+                    Sort Method: quicksort  Memory: 32kB
+                    Buffers: shared hit=5
+                    ->  Nested Loop  (cost=1.50..59.49 rows=138 width=37) (actual time=0.074..0.447 rows=127.00 loops=1)
+                          Join Filter: ((a.id = t.account_id) OR (a.id = t.receiver_id))
+                          Rows Removed by Join Filter: 2579
+                          Buffers: shared hit=5
+                          ->  Seq Scan on transactions t  (cost=0.00..4.96 rows=123 width=28) (actual time=0.013..0.041 rows=123.00 loops=1)
+                                Filter: ((status)::text = 'SUCCESS'::text)
+                                Rows Removed by Filter: 34
+                                Buffers: shared hit=3
+                          ->  Materialize  (cost=1.50..2.93 rows=24 width=25) (actual time=0.000..0.001 rows=22.00 loops=123)
+                                Storage: Memory  Maximum Storage: 18kB
+                                Buffers: shared hit=2
+                                ->  Hash Join  (cost=1.50..2.81 rows=24 width=25) (actual time=0.026..0.031 rows=22.00 loops=1)
+                                      Hash Cond: (a.customer_id = c.id)
+                                      Buffers: shared hit=2
+                                      ->  Seq Scan on accounts a  (cost=0.00..1.24 rows=24 width=24) (actual time=0.005..0.006 rows=24.00 loops=1)
+                                            Buffers: shared hit=1
+                                      ->  Hash  (cost=1.22..1.22 rows=22 width=17) (actual time=0.010..0.011 rows=25.00 loops=1)
+                                            Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                                            Buffers: shared hit=1
+                                            ->  Seq Scan on customers c  (cost=0.00..1.22 rows=22 width=17) (actual time=0.004..0.006 rows=25.00 loops=1)
+                                                  Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=4
+Planning Time: 0.235 ms
+Execution Time: 0.627 ms
+
+OBSERVATIONS
+1. Planning Time: 0.235 ms.
+2. Execution Time: 0.627 ms.
+3. The query uses Nested Loop, Hash Join, Sequential Scan and Sort operations.
+4. The query returned 6 rows.
+5. All 5 shared buffer accesses were cache hits.
+
+
+===============================================================================
+
+QUERY 2: FAILED TRANSACTIONS GROUPED BY REASON
+----------------------------------------------
+
+EXECUTION PLAN
+
+Sort  (cost=1.53..1.54 rows=6 width=41) (actual time=0.053..0.054 rows=7.00 loops=1)
+  Sort Key: (count(*)) DESC
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=1
+  ->  HashAggregate  (cost=1.39..1.45 rows=6 width=41) (actual time=0.043..0.045 rows=7.00 loops=1)
+        Group Key: reason
+        Batches: 1  Memory Usage: 32kB
+        Buffers: shared hit=1
+        ->  Seq Scan on failed_transactions f  (cost=0.00..1.26 rows=26 width=33) (actual time=0.021..0.023 rows=38.00 loops=1)
+              Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=38
+Planning Time: 3.236 ms
+Execution Time: 0.100 ms
+
+OBSERVATIONS
+1. Planning Time: 3.236 ms.
+2. Execution Time: 0.100 ms.
+3. The query uses Sequential Scan to read failed transaction records.
+4. HashAggregate groups failed transactions by reason, and Sort arranges the results by count in descending order.
+5. The query returned 7 grouped rows.
+
+
+===============================================================================
+
+QUERY 3: CUSTOMER TRANSACTION HISTORY
+--------------------------------------
+
+EXECUTION PLAN
+
+Sort  (cost=13.16..13.20 rows=15 width=103) (actual time=0.193..0.198 rows=121.00 loops=1)
+  Sort Key: t."timestamp" DESC
+  Sort Method: quicksort  Memory: 37kB
+  Buffers: shared hit=8
+  ->  Nested Loop  (cost=1.50..12.87 rows=15 width=103) (actual time=0.076..0.147 rows=121.00 loops=1)
+        Join Filter: ((a.id = t.account_id) OR (a.id = t.receiver_id))
+        Rows Removed by Join Filter: 350
+        Buffers: shared hit=5
+        ->  Seq Scan on transactions t  (cost=0.00..4.57 rows=157 width=102) (actual time=0.020..0.037 rows=157.00 loops=1)
+              Buffers: shared hit=3
+        ->  Materialize  (cost=1.50..2.81 rows=2 width=25) (actual time=0.000..0.000 rows=3.00 loops=157)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=2
+              ->  Hash Join  (cost=1.50..2.80 rows=2 width=25) (actual time=0.033..0.036 rows=3.00 loops=1)
+                    Hash Cond: (a.customer_id = c.id)
+                    Join Filter: ((c.id = 1) OR ((a.account_number)::text = 'DEMO-ACC-001'::text))
+                    Rows Removed by Join Filter: 19
+                    Buffers: shared hit=2
+                    ->  Seq Scan on accounts a  (cost=0.00..1.24 rows=24 width=24) (actual time=0.007..0.008 rows=24.00 loops=1)
+                          Buffers: shared hit=1
+                    ->  Hash  (cost=1.22..1.22 rows=22 width=17) (actual time=0.012..0.013 rows=25.00 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                          Buffers: shared hit=1
+                          ->  Seq Scan on customers c  (cost=0.00..1.22 rows=22 width=17) (actual time=0.006..0.007 rows=25.00 loops=1)
+                                Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=32 read=3
+Planning Time: 24.534 ms
+Execution Time: 0.234 ms
+
+OBSERVATIONS
+1. Planning Time: 24.534 ms.
+2. Execution Time: 0.234 ms.
+3. The query uses Nested Loop, Hash Join, Sequential Scan and Sort operations.
+4. Results are sorted by transaction timestamp in descending order, showing the latest transactions first.
+5. The query returned 121 rows.

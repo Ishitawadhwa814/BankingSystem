@@ -114,20 +114,39 @@ public class CustomerService {
 
         return new CustomerLoginDTO(customer.getId(),customer.getName(),accounts, pinSet);
      }
+
+    public CustomerLoginDTO getCustomerLoginDetailsById(Long customerId) {
+        Customer customer = customerRepository.findById(customerId)
+                .orElseThrow(() -> new InvalidRequestException("Customer not found"));
+
+        return getCustomerLoginDetails(customer);
+    }
+
     public CustomerLoginDTO loginCustomer(String accountNumber, String password){
 
-        if(accountNumber==null || accountNumber.isBlank() || password==null || password.isBlank()){
+        if(accountNumber == null || accountNumber.isBlank() || password == null || password.isBlank()){
             throw new InvalidRequestException("Account number and password are required");
         }
 
-        Account account = accountRepository.findByAccountNumber(accountNumber.trim()).orElseThrow(()->new AuthenticationException("Invalid account number or password"));
+        Account account = accountRepository.findByAccountNumber(accountNumber.trim())
+                .orElseThrow(() -> new AuthenticationException("Invalid account number or password"));
+
         Customer customer = account.getCustomer();
 
-        if(customer==null || !customer.isActivated() || customer.getPassHash()==null || !passwordEncoder.matches(password,customer.getPassHash())){
+        if(customer == null || !customer.isActivated() || customer.getPassHash() == null
+                || !passwordEncoder.matches(password, customer.getPassHash())){
             throw new AuthenticationException("Invalid account number or password");
         }
+
+        if("INACTIVE".equalsIgnoreCase(account.getStatus())){
+            throw new AuthenticationException(
+                    "Your account has been deactivated by the bank administrator. Please contact the bank."
+            );
+        }
+
         return getCustomerLoginDetails(customer);
     }
+
     @Transactional
     public void setTransactionPin(Long customerId, String transactionPin) {
 

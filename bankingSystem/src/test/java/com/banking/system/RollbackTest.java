@@ -50,8 +50,14 @@ class RollbackTest extends PinTest{
     private final BigDecimal AMOUNT = new BigDecimal("1.00");
 
     private Account findEligibleAccount() {
-        return accountRepository.findAll().stream().filter(account -> "ACTIVE".equalsIgnoreCase(account.getStatus()) && account.getBalance() != null && account.getBalance().compareTo(AMOUNT) >= 0)
-                .findFirst().orElseThrow(() -> new AssertionError("No eligible active account found"));
+        return accountRepository.findAll().stream()
+                .filter(account ->
+                        "ACTIVE".equalsIgnoreCase(account.getStatus())
+                                && account.getBalance() != null
+                                && account.getBalance().compareTo(AMOUNT) >= 0
+                                && account.getCustomer() != null)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("No eligible active account with customer found"));
     }
 
     private void simulateAuditFailure() {
@@ -138,9 +144,14 @@ class RollbackTest extends PinTest{
     @Order(3)
     void testTransferRollback() {
 
-        List<Account> eligibleAccounts = accountRepository.findAll().stream().filter(account -> "ACTIVE".equalsIgnoreCase(account.getStatus()) && account.getBalance() != null
-                                && account.getBalance().compareTo(AMOUNT) >= 0).limit(2).toList();
-
+        List<Account> eligibleAccounts = accountRepository.findAll().stream()
+                .filter(account ->
+                        "ACTIVE".equalsIgnoreCase(account.getStatus())
+                                && account.getBalance() != null
+                                && account.getBalance().compareTo(AMOUNT) >= 0
+                                && account.getCustomer() != null)
+                .limit(2)
+                .toList();
         assertTrue(eligibleAccounts.size() >= 2, "At least two active accounts with sufficient balance are required"
         );
 

@@ -36,6 +36,7 @@ public class AccountService {
     private final TransactionAuditRepository transactionAuditRepository;
     private final PasswordEncoder passwordEncoder;
 
+    // Initializes all required repositories and services.
     public AccountService(AccountRepository accountRepository, TransactionRepository transactionRepository, FailedTransactionService failedTransactionService, CustomerRepository customerRepository, TransactionAuditRepository transactionAuditRepository, PasswordEncoder passwordEncoder) {
 
         this.accountRepository = accountRepository;
@@ -45,6 +46,8 @@ public class AccountService {
         this.transactionAuditRepository = transactionAuditRepository;
         this.passwordEncoder = passwordEncoder;
     }
+
+    // Saves details of a rejected transaction attempt.
 
     private void saveRejectedAttempt(String transactionId, Long accountId, Long receiverAccountId, String error, String reason){
 
@@ -63,6 +66,7 @@ public class AccountService {
 
         failedTransactionService.saveFailed(failed);
     }
+    // Verifies the customer's transaction PIN.
 
     private void verifyTransactionPin(Account account, String transactionPin){
 
@@ -80,6 +84,9 @@ public class AccountService {
                 throw new AuthenticationException("Incorrect transaction PIN");
         }
     }
+
+    //Account Creation
+
     @Transactional
     public Account createAccount(Long customerId) {
 
@@ -93,6 +100,8 @@ public class AccountService {
         account.setCustomer(customer);
         return accountRepository.save(account);
     }
+
+    // Deposit
 
     @Transactional
     public Account deposit(Long accountId, String transactionId, BigDecimal amount, String transactionPin) {
@@ -185,6 +194,7 @@ public class AccountService {
         return saved;
     }
 
+    // Withdrawal
 
     @Transactional
     public Account withdrawal(Long accountId, String transactionId, BigDecimal amount, String transactionPin) {
@@ -300,6 +310,7 @@ public class AccountService {
         return saved;
     }
 
+    // Fetches all transactions associated with an account.
     public List<TransactionDTO> getTransactionHistory(Long accountId) {
 
         List<Transaction> transactions = transactionRepository.findByAccount_IdOrReceiverAccount_Id(accountId, accountId);
@@ -338,6 +349,7 @@ public class AccountService {
         return history;
     }
 
+    // Fetches only transfer transactions associated with an account.
     public List<TransactionDTO> getTransferHistory(Long accountId) {
         List<Transaction> transactions = transactionRepository.findByAccount_IdAndTypeIgnoreCaseOrReceiverAccount_IdAndTypeIgnoreCase(accountId, "TRANSFER", accountId, "TRANSFER");
 

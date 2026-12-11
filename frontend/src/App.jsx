@@ -1,5 +1,5 @@
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import './App.css'
 
 import Customers from './pages/Customers'
@@ -10,6 +10,17 @@ import FailedTransactions from './pages/FailedTransactions'
 import Reports from './pages/Reports'
 import CustomerDashboard from './pages/CustomerDashboard'
 import SetTransactionPin from './pages/SetTransactionPin'
+
+const ADMIN_PAGES = [
+    'Dashboard',
+    'Customers',
+    'Accounts',
+    'Transactions',
+    'Failed Transactions',
+    'Reports'
+]
+
+const ADMIN_PAGE_STORAGE_KEY = 'banking-admin-active-page'
 
 function App() {
     const [activePortal, setActivePortal] = useState('Admin')
@@ -29,12 +40,159 @@ function App() {
     const [error, setError] = useState('')
     const [success, setSuccess] = useState('')
     const [loading, setLoading] = useState(false)
+    const [authChecking, setAuthChecking] = useState(true)
+
+    useEffect(() => {
+        const restoreSession = async () => {
+            try {
+                const response = await fetch(
+                    'http://localhost:8080/api/auth/session',
+                    {
+                        method: 'GET',
+                        credentials: 'include'
+                    }
+                )
+
+                if (!response.ok) {
+                    throw new Error('Unable to verify session')
+                }
+
+                const data = await response.json()
+
+                if (!data.authenticated) {
+                    setAdminLoggedIn(false)
+                    setCustomer(null)
+                    return
+                }
+
+                if (data.role === 'ADMIN') {
+                    const savedPage = sessionStorage.getItem(
+                        ADMIN_PAGE_STORAGE_KEY
+                    )
+
+                    setActivePortal('Admin')
+                    setActivePage(
+                        ADMIN_PAGES.includes(savedPage)
+                            ? savedPage
+                            : 'Dashboard'
+                    )
+                    setAdminLoggedIn(true)
+                    setCustomer(null)
+                } else if (data.role === 'CUSTOMER') {
+                    setActivePortal('Customer')
+                    setCustomer(data.customer)
+                    setAdminLoggedIn(false)
+                }
+            } catch (err) {
+                console.error('Session restoration error:', err)
+                setAdminLoggedIn(false)
+                setCustomer(null)
+            } finally {
+                setAuthChecking(false)
+            }
+        }
+
+        restoreSession()
+    }, [])
+
+    useEffect(() => {
+        if (!adminLoggedIn) {
+            return
+        }
+
+        const savedPage = sessionStorage.getItem(
+            ADMIN_PAGE_STORAGE_KEY
+        )
+
+        const initialPage = ADMIN_PAGES.includes(savedPage)
+            ? savedPage
+            : activePage
+
+        setActivePage(initialPage)
+
+        window.history.replaceState(
+            {
+                bankingAdmin: true,
+                page: initialPage,
+                root: true
+            },
+            ''
+        )
+
+        window.history.pushState(
+            {
+                bankingAdmin: true,
+                page: initialPage,
+                guard: true
+            },
+            ''
+        )
+
+        const handlePopState = (event) => {
+            if (event.state?.bankingAdmin) {
+                const page = ADMIN_PAGES.includes(event.state.page)
+                    ? event.state.page
+                    : 'Dashboard'
+
+                setActivePage(page)
+                sessionStorage.setItem(
+                    ADMIN_PAGE_STORAGE_KEY,
+                    page
+                )
+            } else {
+                const currentPage = sessionStorage.getItem(
+                    ADMIN_PAGE_STORAGE_KEY
+                )
+
+                const page = ADMIN_PAGES.includes(currentPage)
+                    ? currentPage
+                    : 'Dashboard'
+
+                window.history.pushState(
+                    {
+                        bankingAdmin: true,
+                        page,
+                        guard: true
+                    },
+                    ''
+                )
+
+                setActivePage(page)
+            }
+        }
+
+        window.addEventListener('popstate', handlePopState)
+
+        return () => {
+            window.removeEventListener('popstate', handlePopState)
+        }
+    }, [adminLoggedIn])
+
+    const navigateAdminPage = (page) => {
+        if (!ADMIN_PAGES.includes(page) || page === activePage) {
+            return
+        }
+
+        setActivePage(page)
+
+        sessionStorage.setItem(
+            ADMIN_PAGE_STORAGE_KEY,
+            page
+        )
+
+        window.history.pushState(
+            {
+                bankingAdmin: true,
+                page
+            },
+            ''
+        )
+    }
 
     const handleLogin = async (e) => {
         e.preventDefault()
         setError('')
         setSuccess('')
-
 
         if (activePortal === 'Admin') {
             try {
@@ -58,8 +216,20 @@ function App() {
                 const responseText = await response.text()
 
                 if (!response.ok) {
-                    throw new Error(responseText || 'Invalid admin username or password')
+                    throw new Error(
+                        responseText || 'Invalid admin username or password'
+                    )
                 }
+
+                const savedPage = sessionStorage.getItem(
+                    ADMIN_PAGE_STORAGE_KEY
+                )
+
+                setActivePage(
+                    ADMIN_PAGES.includes(savedPage)
+                        ? savedPage
+                        : 'Dashboard'
+                )
 
                 setAdminLoggedIn(true)
                 setError('')
@@ -72,7 +242,6 @@ function App() {
 
             return
         }
-
 
         if (authStage === 'activation') {
             if (!accountNumber.trim()) {
@@ -189,16 +358,29 @@ function App() {
     }
 
     const handleLogout = async () => {
-        if (customer || activationCustomer) {
-            try {
-                await fetch('http://localhost:8080/api/auth/logout', {
-                    method: 'POST',
-                    credentials: 'include'
-                })
-            } catch (err) {
-                console.error('Logout error:', err)
+        try {
+            if (adminLoggedIn) {
+                await fetch(
+                    'http://localhost:8080/api/auth/admin-logout',
+                    {
+                        method: 'POST',
+                        credentials: 'include'
+                    }
+                )
+            } else if (customer || activationCustomer) {
+                await fetch(
+                    'http://localhost:8080/api/auth/logout',
+                    {
+                        method: 'POST',
+                        credentials: 'include'
+                    }
+                )
             }
+        } catch (err) {
+            console.error('Logout error:', err)
         }
+
+        sessionStorage.removeItem(ADMIN_PAGE_STORAGE_KEY)
 
         setAdminLoggedIn(false)
         setCustomer(null)
@@ -235,6 +417,10 @@ function App() {
         setActivationCode('')
         setError('')
         setSuccess('')
+    }
+
+    if (authChecking) {
+        return null
     }
 
     if (customer && !customer.transactionPinSet) {
@@ -502,11 +688,11 @@ function App() {
                 </div>
 
                 <nav>
-                    {['Dashboard', 'Customers', 'Accounts', 'Transactions', 'Failed Transactions', 'Reports'].map(page => (
+                    {ADMIN_PAGES.map(page => (
                         <a
                             key={page}
                             className={activePage === page ? 'active' : ''}
-                            onClick={() => setActivePage(page)}
+                            onClick={() => navigateAdminPage(page)}
                         >
                             {page}
                         </a>
