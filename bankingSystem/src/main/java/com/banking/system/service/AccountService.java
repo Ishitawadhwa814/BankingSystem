@@ -306,7 +306,7 @@ public class AccountService {
         TransactionAudit audit = new TransactionAudit(savedTransaction, LocalDateTime.now(), Thread.currentThread().getName(), duration);
         transactionAuditRepository.save(audit);
 
-        logger.info("Withdrawal completed | Transaction ID: {} | Account ID: {} | Amount: {} | Result: SUCCESS | Thread: {}", transactionId, accountId, amount, Thread.currentThread().getName());
+        logger.info("Withdrawal completed | Transaction ID: {} | Account ID: {} | Amount: {} | Result: SUCCESS | Duration: {} ms | Thread: {}", transactionId, accountId, amount,duration, Thread.currentThread().getName());
         return saved;
     }
 
@@ -386,8 +386,10 @@ public class AccountService {
             throw new InvalidRequestException("Sender ID and receiver ID cannot be null");
         }
 
+        long start = System.nanoTime();
+
         logger.info("Transfer request received | Transaction ID: {} | Sender ID: {} | Receiver ID: {} | Thread: {}", transactionId, senderId, receiverId, Thread.currentThread().getName());
-        long start = System.currentTimeMillis();
+
         if (transactionRepository.existsByTransactionId(transactionId)) {
             LocalDateTime now = LocalDateTime.now();
             FailedTransaction failed = new FailedTransaction();
@@ -506,7 +508,7 @@ public class AccountService {
         Transaction transaction = new Transaction(transactionId, sender, receiver, "TRANSFER", amount, "SUCCESS", LocalDateTime.now());
 
         Transaction savedTransaction = transactionRepository.save(transaction);
-        long duration = System.currentTimeMillis() - start;
+        long duration = (System.nanoTime() - start) / 1_000_000;
 
         TransactionAudit audit = new TransactionAudit(savedTransaction, LocalDateTime.now(), Thread.currentThread().getName(), duration);
         transactionAuditRepository.save(audit);

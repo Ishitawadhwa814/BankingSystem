@@ -105,8 +105,11 @@ CREATE TABLE IF NOT EXISTS public.beneficiaries
 
     CONSTRAINT fk_beneficiary_account
     FOREIGN KEY (beneficiary_account_id)
-    REFERENCES public.accounts(id)
-    );
+    REFERENCES public.accounts(id),
+
+    CONSTRAINT uk_customer_beneficiary
+    UNIQUE (customer_id, beneficiary_account_id)
+);
 
 -- Account Number Sequence
 

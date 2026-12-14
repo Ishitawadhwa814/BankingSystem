@@ -1,12 +1,10 @@
 # Multi-Threaded Banking Transaction Processing System
 
-A full-stack banking application developed using **Java 21, Spring Boot, React 19 and PostgreSQL 18**. The application provides separate Admin and Customer Panels for managing customers, bank accounts and banking transactions.
+A full-stack banking application developed using **Java, Spring Boot, React, and PostgreSQL**. The system provides separate Admin and Customer panels for managing customers, bank accounts, and banking transactions.
 
-Administrators can create customers and bank accounts, monitor transactions, view failed transactions and access reports. Customers can activate their accounts, log in, view linked bank accounts and perform banking operations such as deposits, withdrawals and fund transfers.
+Administrators can create customers and accounts, monitor transactions, view failed transactions, and access reports. Customers can activate their accounts, log in, view their linked accounts, and perform deposits, withdrawals, and fund transfers.
 
-The application also supports **Beneficiary Management**, allowing customers to save other customers' bank accounts, manage saved beneficiaries and transfer money directly to them.
-
-The system focuses on reliable transaction processing using database transactions, pessimistic locking, duplicate transaction prevention, audit logging, concurrency handling and performance testing.
+The project focuses on reliable transaction processing through database transactions, pessimistic locking, duplicate transaction prevention, audit logging, concurrency testing, and performance evaluation.
 
 ---
 
@@ -21,347 +19,248 @@ The system focuses on reliable transaction processing using database transaction
 | ORM | Spring Data JPA / Hibernate |
 | Build Tool | Maven |
 | Frontend Build Tool | Vite |
+| Security | Spring Security, BCrypt Password Encoder |
+| Testing | JUnit 5, Spring Boot Test |
 | API Testing | Postman |
-| IDE | IntelliJ IDEA |
-| Security | Spring Security and BCrypt Password Encoder |
-| Testing Framework | JUnit 5 and Spring Boot Test |
 
 ---
 
-## Features Implemented
+## Features
 
 ### 1. Admin Panel
 
-- **Admin Dashboard:** Displays statistics including total customers, total accounts, total transactions, successful transactions and failed transactions.
-- **Customer Creation:** Admin can create new customers by entering their personal details.
-- **Automatic Account Generation:** The system automatically creates the customer's first bank account when a new customer is created.
-- **Account Number Generation:** A unique account number is generated automatically.
-- **Activation Code Generation:** A unique 6-digit activation code is generated for the customer.
-- **Customer Credentials:** The Admin Panel displays the generated account number and activation code.
-- **Additional Account Creation:** Admin can create additional accounts for existing customers.
-- **Customer Management:** View customer information and associated account details.
-- **Account Management:** View account numbers, balances and account status.
-- **Transaction Management:** View all banking transactions and their details.
-- **Failed Transactions:** View unsuccessful transaction attempts and their failure reasons.
-- **Reports and Analytics:** Access five reports to analyze account activity, transaction trends and customer transaction history.
+- Admin dashboard displaying customer, account, and transaction statistics.
+- Create new customers and automatically generate their first bank account.
+- Generate unique account numbers and customer activation codes.
+- Create additional accounts for existing customers.
+- View customer information and associated accounts.
+- Monitor account balances and account status.
+- View all banking transactions.
+- View failed transactions and their failure reasons.
+- Access five reports for transaction analysis.
 
 ### 2. Customer Authentication
 
-- **First-Time Account Activation:** Customers activate their accounts using their account number and the activation code provided by the admin.
-- **Password Setup:** Customers set their password during account activation.
-- **Activation Code Expiry:** The activation code is valid for 24 hours and can only be used once.
-- **Customer Login:** After activation, customers can log in using their account number and password.
-- **Password Security:** Passwords and activation codes are stored as BCrypt hashes.
+- First-time account activation using an account number and activation code.
+- Password setup during account activation.
+- Activation codes have a 24-hour validity period and can only be used once.
+- Customer login using an account number and password.
+- Passwords are protected using BCrypt hashing.
 
 ### 3. Customer Panel
 
-- **Account Overview:** View linked bank accounts, account numbers, available balances and account status.
-- **Deposit:** Add money to an active bank account.
-- **Withdrawal:** Withdraw money after validating the account status and available balance.
-- **Fund Transfer:** Transfer money from one bank account to another using the receiver's account number.
-- **Transaction History:** View transaction records for the selected account, including deposits, withdrawals and transfers.
+- View linked bank accounts and available balances.
+- Deposit money into an active account.
+- Withdraw money after account and balance validation.
+- Transfer funds to another bank account.
+- View transaction history for selected accounts.
+- Set and verify a transaction PIN for banking operations.
 
-### 4. Beneficiary Management
-
-- **Add Beneficiary:** Customers can add another customer's bank account as a beneficiary using the account number.
-- **Account Validation:** The system verifies that the beneficiary account exists and is active before adding it.
-- **Self-Account Validation:** Customers cannot add their own bank accounts as beneficiaries.
-- **Duplicate Prevention:** Prevents customers from adding the same active beneficiary more than once.
-- **View Beneficiaries:** Customers can view their saved beneficiaries, including account numbers, account holder names and beneficiary status.
-- **Delete Beneficiary:** Customers can remove a saved beneficiary using soft deletion. The record is retained in the database with an INACTIVE status.
-- **Beneficiary Reactivation:** Previously deleted beneficiaries can be added again. The existing record is reactivated instead of creating a duplicate record.
-- **Transfer to Beneficiary:** Customers can transfer money directly to a saved beneficiary without manually entering the receiver's account number again.
-- **Beneficiary Ownership Validation:** The system verifies that the selected beneficiary belongs to the logged-in customer before processing a transfer.
-- **Account Status Validation:** Both sender and receiver accounts are checked before processing a beneficiary transfer.
-
-### 5. Reports and Analytics
+### 4. Reports and Analytics
 
 The Admin Panel provides five reports:
 
-1. **Top 10 Accounts by Transaction Volume:** Displays the top 10 accounts ranked by transaction count, along with customer names and total transaction amounts.
-2. **Failed Transactions Grouped by Reason:** Displays failed transaction counts and total failed amounts grouped by failure reason.
-3. **Daily Transaction Summary:** Displays daily successful transaction counts and amounts grouped by transaction type.
-4. **High Activity Accounts:** Identifies accounts with more than a specified number of transactions. The minimum transaction count can be adjusted using a filter.
-5. **Customer Transaction History:** Retrieves transaction records using a Customer ID or Account Number, including transaction type, amount, status, failure reason and timestamp.
+1. **Top 10 Accounts by Transaction Activity:** Displays accounts ranked by successful transaction count and total transaction amount.
+2. **Failed Transactions by Reason:** Groups failed transactions according to their failure reasons.
+3. **Daily Transaction Summary:** Displays daily transaction counts and amounts grouped by transaction type.
+4. **High Activity Accounts:** Identifies accounts with more than five transactions.
+5. **Customer Transaction History:** Retrieves transaction details using a Customer ID or Account Number.
 
-### 6. Transaction Reliability and Concurrency Handling
+### 5. Transaction Reliability and Concurrency
 
-- **Duplicate Transaction Prevention:** Prevents the same transaction ID from being processed more than once.
-- **Pessimistic Database Locking:** Uses database-level locking to prevent conflicting simultaneous updates to account balances.
+- **Duplicate Transaction Prevention:** Prevents duplicate transaction IDs from being processed more than once.
+- **Pessimistic Locking:** Uses database-level locks to protect account balances during concurrent operations.
 - **Transactional Management:** Uses Spring's `@Transactional` annotation to maintain consistency during banking operations.
-- **Transfer Lock Ordering:** Locks sender and receiver accounts in ascending account ID order during fund transfers.
-- **Failed Transaction Tracking:** Records unsuccessful transaction attempts and their failure details.
-- **Audit Logging:** Maintains transaction audit information, including timestamps, thread details and execution duration.
-- **Error Handling:** Uses Spring's `ResponseStatusException` to return appropriate HTTP status codes for errors such as missing resources, duplicate transactions, invalid requests and authentication failures.
-
-### 7. Automated Testing
-
-The project uses JUnit 5 and Spring Boot Test for automated testing.
-
-The test suite includes:
-
-- **Deposit Concurrency Test:** Tests simultaneous deposit operations on an account.
-- **Withdrawal Concurrency Test:** Tests simultaneous withdrawals and validates account balance consistency.
-- **Transfer Concurrency Test:** Tests simultaneous fund transfers between accounts.
-- **Duplicate Transaction Test:** Verifies that duplicate transaction IDs are rejected for deposits, withdrawals and transfers.
-- **Rollback Test:** Tests transaction rollback behaviour during banking operations.
-- **Application Context Test:** Verifies that the Spring Boot application context loads successfully.
-
-### 8. Performance Testing
-
-The project includes a dedicated performance test implemented in `BankingPerformanceTest.java` to evaluate the system under a workload of 50,000 banking transactions.
-
-**Transaction Workload:**
-
-| Transaction Type | Number of Transactions |
-|---|---:|
-| Deposits | 20,000 |
-| Withdrawals | 15,000 |
-| Fund Transfers | 15,000 |
-| **Total** | **50,000** |
-
-**Performance Test Configuration:**
-
-- Multiple worker threads are used to execute transactions concurrently.
-- Tests are performed using all four tested thread configurations.
-- Batch Size: 500
-- Test Accounts: 100
-- Transaction Amount: ₹10.00
-- Initial Test Account Balance: ₹1,00,000.00 per account
-- Separate Performance Database Configuration: `banking_performance_db`
-
-**Performance Metrics:**
-
-- Total number of attempted transactions.
-- Number of successful transactions.
-- Number of failed transactions.
-- Total execution time.
-- Attempted Transactions Per Second (TPS).
-- Successful Transactions Per Second (TPS).
-- Failure reasons.
-
-The performance test prints execution results and transaction statistics for the tested thread configurations in the test console.
+- **Consistent Lock Ordering:** Locks sender and receiver accounts in ascending account ID order during transfers to reduce deadlock risk.
+- **Failed Transaction Tracking:** Stores unsuccessful transaction attempts and their failure details.
+- **Audit Logging:** Maintains transaction audit information.
+- **Exception Handling:** Uses custom exceptions and centralized exception handling for application errors.
 
 ---
 
 ## Project Architecture
 
-The backend follows a layered architecture:
+The application follows a layered backend architecture.
 
-1. **Configuration Layer:** Contains application and security configuration.
-2. **Controller Layer:** Handles incoming REST API requests.
-3. **Service Layer:** Contains business logic, authentication, beneficiary management and transaction processing.
-4. **Repository Layer:** Communicates with PostgreSQL through Spring Data JPA.
-5. **Entity Layer:** Represents database tables and their relationships.
-6. **DTO Layer:** Transfers data between API requests and responses.
-
-The frontend is developed using React and communicates with the backend through REST APIs.
-
----
-
-## Beneficiary API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/beneficiaries` | Add a beneficiary |
-| GET | `/api/beneficiaries` | Retrieve the logged-in customer's beneficiaries |
-| DELETE | `/api/beneficiaries/{beneficiaryId}` | Delete a beneficiary using soft deletion |
-| POST | `/api/beneficiaries/transfer` | Transfer money to a saved beneficiary |
-
-Customer authentication is handled through the existing HTTP session. The beneficiary endpoints use the logged-in customer's session to identify and authorize beneficiary operations.
-
----
-
-## Database Design
-
-The application uses PostgreSQL as its relational database.
-
-The database contains entities for customers, accounts, transactions and beneficiaries, along with their associated relationships.
-
-## Database Tables
-
-The application uses PostgreSQL to store customer information, bank accounts, transaction records, beneficiary details, failed transaction information and audit logs.
-
-| Table Name | Description |
+| Layer | Responsibility |
 |---|---|
-| `customers` | Stores customer details and authentication-related information. |
-| `accounts` | Stores bank account details, account numbers, balances and account statuses. |
-| `transactions` | Stores deposit, withdrawal and fund transfer records, including transaction status and details. |
-| `failed_transactions` | Stores unsuccessful transaction attempts along with their failure reasons and related transaction details. |
-| `beneficiaries` | Stores the relationship between a customer and another customer's bank account, including beneficiary status and creation date. |
-| `transactions_audits` | Stores transaction audit information such as timestamps, thread details and execution duration. |
+| Configuration | Application and security configuration |
+| Controllers | Handles incoming REST API requests |
+| DTOs | Transfers request and response data |
+| Entities | Represents database tables |
+| Repositories | Database operations using Spring Data JPA |
+| Services | Business logic, authentication, and transaction processing |
 
-### Beneficiary Table
+**Application flow:**
 
-| Column | Description |
-|---|---|
-| `id` | Primary key |
-| `customer_id` | Customer who added the beneficiary |
-| `beneficiary_account_id` | Beneficiary's bank account reference |
-| `status` | Beneficiary status (ACTIVE / INACTIVE) |
-| `created_at` | Date and time when the beneficiary was added |
-
-### Failed Transactions
-
-Stores information about unsuccessful banking transactions, helping administrators identify and investigate transaction failures.
-
-### Transactions Audit Table
-
-Maintains audit information for transaction processing, including timestamps, thread details and execution duration.
-
-### Database Relationships
-
-- One customer can have multiple bank accounts.
-- One customer can have multiple beneficiaries.
-- Each beneficiary record belongs to one customer and references one bank account.
-- Failed transaction records are associated with unsuccessful transaction attempts.
-- Audit records maintain information about transaction execution and processing.
-
-
-
-### Beneficiary Relationships
-
-- A customer can have multiple saved beneficiaries.
-- A bank account can be referenced by multiple customers as a beneficiary.
-- Each beneficiary record belongs to one customer and references one bank account.
-- Deleting a beneficiary changes its status to INACTIVE instead of permanently removing the database record.
-
-The ER diagram and SQL schema should include the Beneficiary entity and its relationships.
+`React Frontend → Spring Boot REST APIs → Service Layer → Repository Layer → PostgreSQL`
 
 ---
 
 ## Project Structure
 
+The project is organized into a Spring Boot backend, React frontend, and a separate database directory containing SQL scripts and execution screenshots.
+
 ```text
-MultiThreadedBankingSystem/
+bankingSystem/
 │
-├── bankingSystem/                         # Spring Boot Backend
-│   │
+├── bankingSystem/                     # Spring Boot Backend
 │   ├── src/
-│   │   │
 │   │   ├── main/
-│   │   │   │
 │   │   │   ├── java/com/banking/system/
-│   │   │   │   │
 │   │   │   │   ├── config/
 │   │   │   │   │   └── SecurityConfig.java
-│   │   │   │   │
-│   │   │   │   ├── controller/
-│   │   │   │   │   ├── AdminController.java
-│   │   │   │   │   ├── AuthController.java
-│   │   │   │   │   ├── AccountController.java
-│   │   │   │   │   ├── TransactionController.java
-│   │   │   │   │   ├── CustomerController.java
-│   │   │   │   │   ├── BeneficiaryController.java
-│   │   │   │   │   └── ...
-│   │   │   │   │
+│   │   │   │   ├── controllers/
 │   │   │   │   ├── dto/
-│   │   │   │   │   ├── AddBeneficiaryDTO.java
-│   │   │   │   │   ├── BeneficiaryDTO.java
-│   │   │   │   │   ├── BeneficiaryTransferDTO.java
-│   │   │   │   │   └── ...
-│   │   │   │   │
-│   │   │   │   ├── entity/
-│   │   │   │   │   ├── Customer.java
-│   │   │   │   │   ├── Account.java
-│   │   │   │   │   ├── Transaction.java
-│   │   │   │   │   ├── Beneficiary.java
-│   │   │   │   │   └── ...
-│   │   │   │   │
-│   │   │   │   ├── repository/
-│   │   │   │   │   ├── CustomerRepository.java
-│   │   │   │   │   ├── AccountRepository.java
-│   │   │   │   │   ├── TransactionRepository.java
-│   │   │   │   │   ├── BeneficiaryRepository.java
-│   │   │   │   │   └── ...
-│   │   │   │   │
-│   │   │   │   ├── service/
-│   │   │   │   │   ├── CustomerService.java
-│   │   │   │   │   ├── AccountService.java
-│   │   │   │   │   ├── TransactionService.java
-│   │   │   │   │   ├── BeneficiaryService.java
-│   │   │   │   │   └── ...
-│   │   │   │   │
-│   │   │   │   └── BankingSystemApplication.java
+│   │   │   │   ├── entities/
+│   │   │   │   ├── exceptions/
+│   │   │   │   ├── repositories/
+│   │   │   │   └── services/
 │   │   │   │
 │   │   │   └── resources/
-│   │   │       ├── application.properties
 │   │   │       └── application-example.properties
 │   │   │
-│   │   ├── test/
-│   │   │   │
-│   │   │   ├── java/com/banking/system/
-│   │   │   │   ├── BankingPerformanceTest.java
-│   │   │   │   ├── BankingSystemApplicationTests.java
-│   │   │   │   ├── DepositConcurrencyTest.java
-│   │   │   │   ├── WithdrawalConcurrencyTest.java
-│   │   │   │   ├── TransferConcurrencyTest.java
-│   │   │   │   ├── DuplicateTransactionTest.java
-│   │   │   │   └── RollbackTest.java
-│   │   │   │
-│   │   │   └── resources/
-│   │   │       └── application-Test.properties
-│   │   │
-│   │   └── pom.xml
+│   │   └── test/
+│   │       └── java/com/banking/system/
+│   │           ├── AccountServiceJunitTest.java
+│   │           ├── BeneficiaryServiceJunitTest.java
+│   │           ├── CustomerServiceJunitTest.java
+│   │           ├── BankingPerformanceTest.java
+│   │           ├── DepositConcurrencyTest.java
+│   │           ├── WithdrawalConcurrencyTest.java
+│   │           ├── TransferConcurrencyTest.java
+│   │           ├── DuplicateTransactionTest.java
+│   │           ├── RollbackTest.java
+│   │           └── PinTest.java
 │   │
-│   └── ...
+│   └── pom.xml
 │
-├── frontend/                               # React Frontend
-│   │
+├── frontend/                          # React Frontend
 │   ├── src/
-│   │   │
 │   │   ├── components/
-│   │   │   └── ...
-│   │   │
 │   │   ├── pages/
-│   │   │   ├── AdminLogin.jsx
-│   │   │   ├── CustomerLogin.jsx
-│   │   │   ├── CustomerDashboard.jsx
-│   │   │   ├── Customers.jsx
-│   │   │   ├── Accounts.jsx
-│   │   │   ├── Transactions.jsx
-│   │   │   ├── FailedTransactions.jsx
-│   │   │   ├── Reports.jsx
-│   │   │   └── ...
-│   │   │
 │   │   ├── App.jsx
-│   │   ├── main.jsx
-│   │   └── ...
-│   │
-│   ├── package.json
-│   └── ...
+│   │   └── main.jsx
+│   └── package.json
 │
-├── README.md
-└── ...
+├── database/                           # Database Scripts and Evidence
+│   ├── screenshots/
+│   │   ├── explain_analyze.png
+│   │   ├── explain_analyze_results.txt
+│   │   ├── report1.png
+│   │   ├── report2.png
+│   │   ├── report3.png
+│   │   ├── report4.png
+│   │   ├── report5.png
+│   │   ├── schema_execution.png
+│   │   └── seed_data_execution.png
+│   │
+│   ├── create_database.sql
+│   ├── explain_analyze.sql
+│   ├── reports.sql
+│   ├── schema.sql
+│   └── seed_data.sql
+│
+├── test_logs.txt
+├── DESIGN_NOTE.md
+└── README.md
 ```
 
 ---
 
-## Database Setup and Configuration
+## Database Design
 
-### 1. Install PostgreSQL
+PostgreSQL is used to store customer information, account details, transaction records, failed transactions, and audit information.
 
-Install PostgreSQL 18 and make sure the PostgreSQL service is running.
+The database contains six main tables:
 
-### 2. Create the Main Database
+| Table | Purpose |
+|---|---|
+| `customers` | Stores customer information and authentication details |
+| `accounts` | Stores account numbers, balances, and account status |
+| `transactions` | Stores successful transaction records |
+| `failed_transactions` | Stores unsuccessful transaction attempts and reasons |
+| `transaction_audit` | Stores transaction audit information |
+| `beneficiaries` | Stores customer beneficiary details |
 
-Open pgAdmin's Query Tool or psql and execute:
+The database uses primary keys, foreign keys, unique constraints, and a non-negative balance constraint to maintain data integrity.
+
+---
+
+## SQL and Query Analysis
+
+The project includes SQL scripts for:
+
+- Database creation.
+- Table and schema creation.
+- Seed data insertion.
+- Five reporting queries.
+- Query execution analysis using PostgreSQL `EXPLAIN ANALYZE`.
+
+The `database/explain_analyze.sql` file contains queries used to examine query execution plans and performance.
+
+Database execution screenshots and query analysis evidence are available in:
+
+`database/screenshots/`
+
+---
+
+## Database Setup
+
+### Prerequisites
+
+- Java 21
+- PostgreSQL 18
+- Node.js and npm
+- IntelliJ IDEA or another Java IDE
+
+### 1. Create the Main Database
+
+Open pgAdmin or the PostgreSQL terminal and execute:
 
 ```sql
 CREATE DATABASE banking_db;
 ```
 
-If the database already exists, skip this step.
+Connect to `banking_db` before executing the next commands.
 
-### 3. Configure the Backend Connection
+### 2. Create the Account Number Sequence
 
-In the backend project's `src/main/resources/` directory, copy `application-example.properties` and name the copy `application.properties`.
+Execute:
 
-Update the username and password for your local PostgreSQL installation.
+```sql
+CREATE SEQUENCE IF NOT EXISTS account_number_seq
+    START WITH 1
+    INCREMENT BY 1;
+```
+
+This sequence is used by the backend when generating account numbers.
+
+### 3. Execute Database Scripts
+
+The SQL scripts are located inside the `database/` directory.
+
+Execute the relevant scripts against `banking_db`:
+
+- `database/schema.sql`
+- `database/seed_data.sql`
+- `database/reports.sql`
+- `database/explain_analyze.sql` when performing query analysis.
+
+The `create_database.sql` file contains the database creation script.
+
+### 4. Configure Backend Database Credentials
+
+Inside the backend project's `src/main/resources/` directory:
+
+1. Copy `application-example.properties`.
+2. Rename the copy to `application.properties`.
+3. Configure your local PostgreSQL username and password.
 
 Example configuration:
 
 ```properties
+spring.application.name=bankingSystem
 spring.datasource.url=jdbc:postgresql://localhost:5432/banking_db
 spring.datasource.username=${DB_USERNAME}
 spring.datasource.password=${DB_PASSWORD}
@@ -372,15 +271,28 @@ spring.jpa.show-sql=true
 spring.jpa.properties.hibernate.format_sql=true
 ```
 
-Set the `DB_USERNAME` and `DB_PASSWORD` environment variables before starting the backend.
+For PowerShell, set the environment variables before starting the backend:
 
-The `application.properties` file should remain local and should not be committed to Git.
+```powershell
+$env:DB_USERNAME = "your_postgres_username"
+$env:DB_PASSWORD = "your_postgres_password"
+```
 
-### 4. Database Schema
+The application uses Hibernate's `ddl-auto=update` setting for entity-mapped tables. The account number sequence must also exist as shown above.
 
-Hibernate's `ddl-auto=update` setting can automatically create or update tables based on the entity classes.
+**Important:** Keep your local `application.properties` and database credentials out of the Git repository.
 
-If the project also maintains separate SQL schema or database setup files, update those files to include the Beneficiary table and its foreign-key relationships.
+### 5. Performance Test Database
+
+The performance test uses a separate database named `banking_performance_db`.
+
+Create it if you intend to run the performance test:
+
+```sql
+CREATE DATABASE banking_performance_db;
+```
+
+Ensure the performance-test configuration uses the correct database and valid PostgreSQL credentials.
 
 ---
 
@@ -388,34 +300,158 @@ If the project also maintains separate SQL schema or database setup files, updat
 
 ### Backend
 
-1. Open the `bankingSystem` backend project in IntelliJ IDEA.
+1. Open the nested `bankingSystem/` backend project in IntelliJ IDEA.
 2. Configure the PostgreSQL connection.
-3. Make sure the database is running.
+3. Make sure the required database and account number sequence exist.
 4. Run `BankingSystemApplication.java`.
 
-Backend URL:
+The backend runs at:
 
 `http://localhost:8080`
 
 ### Frontend
 
-1. Open a terminal inside the `frontend/` directory.
-2. Install the dependencies:
+Open a terminal in the `frontend/` directory.
+
+Install dependencies:
 
 ```bash
 npm install
 ```
 
-3. Start the React development server:
+Start the development server:
 
 ```bash
 npm run dev
 ```
 
-Frontend URL:
+The frontend runs at:
 
 `http://localhost:5173`
 
 ---
 
+## Automated Testing
 
+The project uses JUnit 5 and Spring Boot Test.
+
+The test suite covers:
+
+| Test | Purpose |
+|---|---|
+| `AccountServiceJunitTest` | Tests account service operations |
+| `CustomerServiceJunitTest` | Tests customer service operations |
+| `BeneficiaryServiceJunitTest` | Tests beneficiary service operations |
+| `DepositConcurrencyTest` | Tests simultaneous deposits |
+| `WithdrawalConcurrencyTest` | Tests simultaneous withdrawals and balance consistency |
+| `TransferConcurrencyTest` | Tests concurrent fund transfers |
+| `DuplicateTransactionTest` | Tests duplicate transaction ID prevention |
+| `RollbackTest` | Tests transaction rollback behaviour |
+| `BankingSystemApplicationTests` | Tests application context loading |
+| `BankingPerformanceTest` | Evaluates performance under a large transaction workload |
+
+### Recorded Test Results
+
+The latest recorded automated test execution on December 14, 2026, completed successfully.
+
+| Metric | Result |
+|---|---:|
+| Tests executed | 28 |
+| Failures | 0 |
+| Errors | 0 |
+| Skipped | 0 |
+| Build status | BUILD SUCCESS |
+
+The recorded 28-test execution excluded `BankingPerformanceTest`, which is a separate performance test.
+
+The `test_logs.txt` file in the project root contains the recorded test execution output.
+
+---
+
+## Performance Testing
+
+The project includes `BankingPerformanceTest.java`, which evaluates the system using a workload of 50,000 banking transactions.
+
+### Transaction Workload
+
+| Transaction Type | Number of Transactions |
+|---|---:|
+| Deposits | 20,000 |
+| Withdrawals | 15,000 |
+| Fund Transfers | 15,000 |
+| **Total** | **50,000** |
+
+### Performance Test Configuration
+
+- Total transactions: 50,000
+- Test accounts: 100
+- Transaction amount: ₹10
+- Initial balance per test account: ₹1,00,000
+- Batch size: 500
+- Separate performance database: `banking_performance_db`
+
+### Recorded Performance Results
+
+| Worker Threads | Execution Time | Throughput |
+|---|---:|---:|
+| 1 | 77.293 seconds | 646.89 TPS |
+| 5 | 29.738 seconds | 1,681.34 TPS |
+| 10 | 25.803 seconds | 1,937.73 TPS |
+| 20 | 31.712 seconds | 1,576.66 TPS |
+
+All 50,000 transactions completed successfully in the recorded performance runs, with zero failures.
+
+### Performance Analysis
+
+- Increasing the worker threads from 1 to 5 and then 10 improved transaction throughput.
+- The best recorded throughput was achieved with 10 worker threads at approximately 1,937.73 transactions per second.
+- Increasing the worker count to 20 reduced throughput compared with 10 threads.
+
+This indicates that adding more threads does not always improve performance. Database locking, transaction coordination, and resource contention can affect throughput.
+
+---
+
+## Logging and Exception Handling
+
+The backend uses SLF4J logging in the transaction service layer to record transaction-related events.
+
+The logs include relevant information such as transaction identifiers, account identifiers, operation details, thread information, results, and execution duration where recorded.
+
+The application also uses exception handling to manage errors such as:
+
+- Insufficient account balance.
+- Invalid transaction requests.
+- Duplicate transaction IDs.
+- Missing accounts or resources.
+- Authentication failures.
+
+The project includes a `test_logs.txt` file containing recorded test execution output.
+
+---
+
+## Design Documentation
+
+The `DESIGN_NOTE.md` file explains the main implementation decisions, including:
+
+- Transaction boundaries using `@Transactional`.
+- Pessimistic locking for concurrent account updates.
+- Consistent account lock ordering during transfers.
+- Duplicate transaction prevention.
+- Validation and exception handling.
+- Database design and auditability.
+- Testing and performance observations.
+
+---
+
+## Project Deliverables
+
+- Complete Spring Boot backend source code.
+- React frontend.
+- PostgreSQL database scripts.
+- Seed data and reporting SQL queries.
+- Query execution analysis.
+- Database execution screenshots.
+- Automated unit and concurrency tests.
+- Sample test logs.
+- Performance test results.
+- Design documentation.
