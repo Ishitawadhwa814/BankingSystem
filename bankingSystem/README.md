@@ -110,12 +110,12 @@ bankingSystem/
 │   │   │   ├── java/com/banking/system/
 │   │   │   │   ├── config/
 │   │   │   │   │   └── SecurityConfig.java
-│   │   │   │   ├── controllers/
+│   │   │   │   ├── controller/
 │   │   │   │   ├── dto/
-│   │   │   │   ├── entities/
-│   │   │   │   ├── exceptions/
-│   │   │   │   ├── repositories/
-│   │   │   │   └── services/
+│   │   │   │   ├── entity/
+│   │   │   │   ├── exception/
+│   │   │   │   ├── repository/
+│   │   │   │   └── service/
 │   │   │   │
 │   │   │   └── resources/
 │   │   │       └── application-example.properties
@@ -133,6 +133,12 @@ bankingSystem/
 │   │           ├── RollbackTest.java
 │   │           └── PinTest.java
 │   │
+│   ├── docs/                          # ER and architecture diagrams
+│   │   ├── er-diagram.png
+│   │   └── system-architecture.png
+│   ├── Design_Note.md
+│   ├── README.md
+│   ├── test_logs.txt
 │   └── pom.xml
 │
 ├── frontend/                          # React Frontend
@@ -157,13 +163,10 @@ bankingSystem/
 │   │
 │   ├── create_database.sql
 │   ├── explain_analyze.sql
+│   ├── indexes.sql
 │   ├── reports.sql
 │   ├── schema.sql
 │   └── seed_data.sql
-│
-├── test_logs.txt
-├── DESIGN_NOTE.md
-└── README.md
 ```
 
 ---
@@ -230,7 +233,7 @@ Execute:
 
 ```sql
 CREATE SEQUENCE IF NOT EXISTS account_number_seq
-    START WITH 1
+    START WITH 1001
     INCREMENT BY 1;
 ```
 
@@ -243,6 +246,7 @@ The SQL scripts are located inside the `database/` directory.
 Execute the relevant scripts against `banking_db`:
 
 - `database/schema.sql`
+- `database/indexes.sql`
 - `database/seed_data.sql`
 - `database/reports.sql`
 - `database/explain_analyze.sql` when performing query analysis.
@@ -276,7 +280,11 @@ For PowerShell, set the environment variables before starting the backend:
 ```powershell
 $env:DB_USERNAME = "your_postgres_username"
 $env:DB_PASSWORD = "your_postgres_password"
+$env:ADMIN_USERNAME = "admin"
+$env:ADMIN_PASSWORD = "choose_an_admin_password"
 ```
+
+Log in to the Admin Panel using `ADMIN_USERNAME` (default `admin`) and the `ADMIN_PASSWORD` you set.
 
 The application uses Hibernate's `ddl-auto=update` setting for entity-mapped tables. The account number sequence must also exist as shown above.
 
@@ -335,6 +343,8 @@ The frontend runs at:
 
 The project uses JUnit 5 and Spring Boot Test.
 
+Before running the tests, make sure `database/schema.sql` and `database/seed_data.sql` have been executed on `banking_db`. Some tests use seeded accounts (for example, account ID 4).
+
 The test suite covers:
 
 | Test | Purpose |
@@ -347,6 +357,7 @@ The test suite covers:
 | `TransferConcurrencyTest` | Tests concurrent fund transfers |
 | `DuplicateTransactionTest` | Tests duplicate transaction ID prevention |
 | `RollbackTest` | Tests transaction rollback behaviour |
+| `PinTest` | Tests transaction PIN setup and verification |
 | `BankingSystemApplicationTests` | Tests application context loading |
 | `BankingPerformanceTest` | Evaluates performance under a large transaction workload |
 
@@ -364,7 +375,32 @@ The latest recorded automated test execution on December 14, 2026, completed suc
 
 The recorded 28-test execution excluded `BankingPerformanceTest`, which is a separate performance test.
 
-The `test_logs.txt` file in the project root contains the recorded test execution output.
+The `test_logs.txt` file in the backend folder (`bankingSystem/bankingSystem/`) contains the recorded test execution output.
+
+### Running the Tests
+
+From the backend folder (`bankingSystem/bankingSystem/`):
+
+```bash
+./mvnw test "-Dtest=!BankingPerformanceTest"
+```
+
+On Windows, use `mvnw.cmd` instead of `./mvnw`. The command above runs all tests except the performance test, which is run separately (below) because it takes several minutes.
+
+To run the mandatory scenarios individually:
+
+```bash
+./mvnw test -Dtest=WithdrawalConcurrencyTest
+./mvnw test -Dtest=DuplicateTransactionTest
+```
+
+To run the performance test:
+
+```bash
+./mvnw test -Dtest=BankingPerformanceTest#testBankingPerformance
+```
+
+The performance test uses `banking_performance_db` and runs the thread counts listed in the `threadCounts` array of `BankingPerformanceTest.java` (1, 5, 10 and 20 workers).
 
 ---
 
@@ -392,14 +428,14 @@ The project includes `BankingPerformanceTest.java`, which evaluates the system u
 
 ### Recorded Performance Results
 
-| Worker Threads | Execution Time | Throughput |
-|---|---:|---:|
-| 1 | 77.293 seconds | 646.89 TPS |
-| 5 | 29.738 seconds | 1,681.34 TPS |
-| 10 | 25.803 seconds | 1,937.73 TPS |
-| 20 | 31.712 seconds | 1,576.66 TPS |
+| Worker Threads | Total Time | Successful | Failed | Throughput (TPS) |
+|---:|---:|---:|---:|---:|
+| 1 | 77.293 s | 50,000 | 0 | 646.89 |
+| 5 | 29.738 s | 50,000 | 0 | 1,681.34 |
+| 10 | 25.803 s | 50,000 | 0 | 1,937.73 |
+| 20 | 31.712 s | 50,000 | 0 | 1,576.66 |
 
-All 50,000 transactions completed successfully in the recorded performance runs, with zero failures.
+TPS = 50,000 transactions ÷ total time in seconds. All four runs used the same workload (same transaction mix, amounts and 100 test accounts), so the results are directly comparable. Every run completed all 50,000 transactions with zero failures.
 
 ### Performance Analysis
 
@@ -407,7 +443,14 @@ All 50,000 transactions completed successfully in the recorded performance runs,
 - The best recorded throughput was achieved with 10 worker threads at approximately 1,937.73 transactions per second.
 - Increasing the worker count to 20 reduced throughput compared with 10 threads.
 
-This indicates that adding more threads does not always improve performance. Database locking, transaction coordination, and resource contention can affect throughput.
+This indicates that adding more threads does not always improve performance. Likely reasons for the drop at 20 threads:
+
+- **Connection pool limit:** Spring Boot's default HikariCP pool holds 10 database connections. With 20 worker threads, about half of them wait for a free connection instead of doing work.
+- **Row locks:** every deposit, withdrawal and transfer locks account rows (`PESSIMISTIC_WRITE`). With only 100 accounts, more threads means more of them waiting on the same rows.
+- **Disk I/O:** each transaction commits several rows (transaction, audit, balance update), and commits are written to disk, which caps the useful parallelism.
+- **Coordination overhead:** more threads add context switching and waiting without adding database capacity.
+
+Running the same test with a larger connection pool would confirm the connection-pool effect.
 
 ---
 
@@ -416,6 +459,8 @@ This indicates that adding more threads does not always improve performance. Dat
 The backend uses SLF4J logging in the transaction service layer to record transaction-related events.
 
 The logs include relevant information such as transaction identifiers, account identifiers, operation details, thread information, results, and execution duration where recorded.
+
+All unsuccessful outcomes, whether a rejected request (for example insufficient balance, invalid amount, inactive account, duplicate ID or wrong PIN) or a system error, are recorded with status `FAILED`. The specific cause is stored in the failure reason, so the two kinds can still be told apart.
 
 The application also uses exception handling to manage errors such as:
 
@@ -431,7 +476,7 @@ The project includes a `test_logs.txt` file containing recorded test execution o
 
 ## Design Documentation
 
-The `DESIGN_NOTE.md` file explains the main implementation decisions, including:
+The `Design_Note.md` file explains the main implementation decisions, including:
 
 - Transaction boundaries using `@Transactional`.
 - Pessimistic locking for concurrent account updates.

@@ -6,9 +6,11 @@ function Reports() {
     const [reportData, setReportData] = useState([])
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
-
     const [minTransactions, setMinTransactions] = useState(5)
     const [searchValue, setSearchValue] = useState('')
+    const [currentPage, setCurrentPage] = useState(0)
+
+    const recordsPerPage = 10
 
     const reports = [
         {
@@ -42,12 +44,13 @@ function Reports() {
         1: 'Top 10 Accounts by Transaction Volume',
         2: 'Failed Transactions Grouped by Reason',
         3: 'Daily Transaction Amount by Type',
-        4: 'Accounts with More Than ' + minTransactions + ' Transactions',
+        4: `Accounts with More Than ${minTransactions} Transactions`,
         5: 'Customer Transaction History'
     }
 
-    const fetchReport = async (reportId, params = '') => {
+    const fetchReport = async (reportId) => {
         setActiveReport(reportId)
+        setCurrentPage(0)
         setLoading(true)
         setError('')
         setReportData([])
@@ -62,7 +65,7 @@ function Reports() {
 
         try {
             const response = await fetch(
-                `http://localhost:8080/api/reports${endpoints[reportId]}${params}`
+                `http://localhost:8080/api/reports${endpoints[reportId]}`
             )
 
             if (!response.ok) {
@@ -87,6 +90,7 @@ function Reports() {
         setError('')
         setReportData([])
         setActiveReport(reportId)
+        setCurrentPage(0)
 
         if (reportId === 4 || reportId === 5) {
             return
@@ -223,6 +227,13 @@ function Reports() {
         }
     }
 
+    const totalPages = Math.ceil(reportData.length / recordsPerPage)
+
+    const currentRecords = reportData.slice(
+        currentPage * recordsPerPage,
+        (currentPage + 1) * recordsPerPage
+    )
+
     return (
         <div className="reports-container">
 
@@ -287,9 +298,7 @@ function Reports() {
             {activeReport !== null && (
                 <div className="report-results">
 
-                    <h2>
-                        {reportTitles[activeReport]}
-                    </h2>
+                    <h2>{reportTitles[activeReport]}</h2>
 
                     {loading && <p>Loading report...</p>}
 
@@ -298,23 +307,59 @@ function Reports() {
                     )}
 
                     {!loading && !error && reportData.length > 0 && (
-                        <div className="customer-table-container">
-                            <table>
-                                <thead>
-                                <tr>
-                                    {getTableHeaders().map((header) => (
-                                        <th key={header}>{header}</th>
-                                    ))}
-                                </tr>
-                                </thead>
+                        <>
+                            <div className="customer-table-container">
+                                <table>
+                                    <thead>
+                                    <tr>
+                                        {getTableHeaders().map((header) => (
+                                            <th key={header}>{header}</th>
+                                        ))}
+                                    </tr>
+                                    </thead>
 
-                                <tbody>
-                                {reportData.map((row, index) =>
-                                    renderTableRow(row, index)
-                                )}
-                                </tbody>
-                            </table>
-                        </div>
+                                    <tbody>
+                                    {(activeReport === 1 ? reportData : currentRecords).map((row, index) =>
+                                        renderTableRow(row, index)
+                                    )}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            {activeReport !== 1 && totalPages > 1 && (
+                                <div className="history-pagination">
+                                    <span className="history-pagination-info">
+                                        Showing {currentPage * recordsPerPage + 1}–
+                                        {Math.min(
+                                            (currentPage + 1) * recordsPerPage,
+                                            reportData.length
+                                        )} of {reportData.length} records
+                                    </span>
+
+                                    <div className="history-pagination-buttons">
+                                        <button
+                                            type="button"
+                                            onClick={() => setCurrentPage(prev => Math.max(0, prev - 1))}
+                                            disabled={currentPage === 0}
+                                        >
+                                            Previous
+                                        </button>
+
+                                        <span>
+                                            Page {currentPage + 1} of {totalPages}
+                                        </span>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setCurrentPage(prev => Math.min(totalPages - 1, prev + 1))}
+                                            disabled={currentPage >= totalPages - 1}
+                                        >
+                                            Next
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </>
                     )}
 
                     {!loading && !error && reportData.length === 0 && (
